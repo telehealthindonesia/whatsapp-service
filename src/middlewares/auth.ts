@@ -1,9 +1,9 @@
 import { Request, Response, NextFunction } from 'express';
 import { config } from '../config/env.js';
+import { hasDashboardSession } from '../services/dashboardAuth.js';
 
 export function apiKeyAuth(req: Request, res: Response, next: NextFunction): void {
-  // Lewatkan otentikasi untuk public dashboard dan assets
-  if (req.path === '/' || req.path.startsWith('/assets') || req.path === '/favicon.ico') {
+  if (req.path === '/health' || hasDashboardSession(req)) {
     return next();
   }
 
@@ -24,7 +24,7 @@ export function apiKeyAuth(req: Request, res: Response, next: NextFunction): voi
   if (!providedKey || providedKey !== config.apiKey) {
     res.status(401).json({
       success: false,
-      message: 'Unauthorized: Invalid or missing API Key. Pass via x-api-key header or Bearer token.',
+      message: 'Unauthorized: Dashboard login or a valid API Key is required.',
     });
     return;
   }

@@ -1,0 +1,8 @@
+wa.atmsehat.co.id {
+    import tenant_common
+
+    reverse_proxy whatsapp-service-app:3000 {
+        lb_try_duration 5s
+        header_up X-Real-IP {remote_host}
+    }
+}

@@ -97,6 +97,18 @@
       font-weight: 500;
     }
 
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .header-actions a {
+      color: var(--accent-green);
+      text-decoration: none;
+      font-size: 14px;
+    }
+
     .status-dot {
       width: 10px;
       height: 10px;
@@ -135,6 +147,19 @@
     @media (max-width: 900px) {
       .container {
         grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 700px) {
+      header {
+        flex-wrap: wrap;
+        gap: 16px;
+      }
+
+      .header-actions {
+        width: 100%;
+        justify-content: space-between;
+        flex-wrap: wrap;
       }
     }
 
@@ -304,9 +329,13 @@
         <p>Microservice Powered by @whiskeysockets/baileys & BullMQ</p>
       </div>
     </div>
-    <div class="status-badge">
-      <span class="status-dot" id="statusDot"></span>
-      <span id="statusText">Memeriksa status...</span>
+    <div class="header-actions">
+      <a href="/settings">Pengaturan OTP</a>
+      <button onclick="logoutDashboard()">Keluar</button>
+      <div class="status-badge">
+        <span class="status-dot" id="statusDot"></span>
+        <span id="statusText">Memeriksa status...</span>
+      </div>
     </div>
   </header>
 
@@ -361,10 +390,6 @@
       </div>
 
       <form id="sendMessageForm" onsubmit="handleSendMessage(event)">
-        <div class="form-group">
-          <label for="inputApiKey">API Key</label>
-          <input type="password" id="inputApiKey" value="secret_api_key_whatsapp_tsi" placeholder="Masukkan API Key">
-        </div>
         <div class="form-group">
           <label for="inputTo">Nomor Tujuan (Contoh: 081234567890)</label>
           <input type="text" id="inputTo" required placeholder="081234567890">
@@ -449,10 +474,7 @@
 
     async function fetchQueueStatus() {
       try {
-        const apiKey = document.getElementById('inputApiKey').value;
-        const res = await fetch('/api/messages/queue-status', {
-          headers: { 'x-api-key': apiKey }
-        });
+        const res = await fetch('/api/messages/queue-status');
         const json = await res.json();
         if (json.success && json.data) {
           document.getElementById('queueWaiting').innerText = json.data.waiting || 0;
@@ -469,13 +491,11 @@
       const phone = prompt('Masukkan nomor WhatsApp (contoh: 6281234567890):');
       if (!phone) return;
 
-      const apiKey = document.getElementById('inputApiKey').value;
       try {
         const res = await fetch('/api/session/pairing-code', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'x-api-key': apiKey,
           },
           body: JSON.stringify({ phoneNumber: phone }),
         });
@@ -492,27 +512,22 @@
 
     async function restartService() {
       if (!confirm('Apakah Anda yakin ingin me-restart socket WhatsApp?')) return;
-      const apiKey = document.getElementById('inputApiKey').value;
       await fetch('/api/session/restart', {
-        method: 'POST',
-        headers: { 'x-api-key': apiKey }
+        method: 'POST'
       });
       setTimeout(checkStatus, 2000);
     }
 
     async function logoutSession() {
       if (!confirm('Logout akan menghapus sesi WhatsApp saat ini dan memerlukan scan ulang. Lanjutkan?')) return;
-      const apiKey = document.getElementById('inputApiKey').value;
       await fetch('/api/session/logout', {
-        method: 'DELETE',
-        headers: { 'x-api-key': apiKey }
+        method: 'DELETE'
       });
       setTimeout(checkStatus, 2000);
     }
 
     async function handleSendMessage(e) {
       e.preventDefault();
-      const apiKey = document.getElementById('inputApiKey').value;
       const to = document.getElementById('inputTo').value;
       const message = document.getElementById('inputMessage').value;
       const logBox = document.getElementById('responseLog');
@@ -524,7 +539,6 @@
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'x-api-key': apiKey,
           },
           body: JSON.stringify({ to, message }),
         });
@@ -534,6 +548,11 @@
       } catch (err) {
         logBox.innerText = 'Error: ' + err.message;
       }
+    }
+
+    async function logoutDashboard() {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      window.location.replace('/login');
     }
 
     // Polling berkala

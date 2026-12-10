@@ -6,11 +6,17 @@ services:
     container_name: whatsapp-service-app
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
+    networks:
+      - tsi-network
     environment:
       - PORT=3000
       - NODE_ENV=production
       - API_KEY=${API_KEY:-secret_api_key_whatsapp_tsi}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+      - DASHBOARD_OTP_TTL_SECONDS=${DASHBOARD_OTP_TTL_SECONDS:-300}
+      - DASHBOARD_COOKIE_SECURE=${DASHBOARD_COOKIE_SECURE:-false}
       - SESSION_DIR=/app/sessions
       - REDIS_HOST=redis
       - REDIS_PORT=6379
@@ -33,11 +39,16 @@ services:
     image: redis:7-alpine
     container_name: whatsapp-redis
     restart: unless-stopped
-    ports:
-      - "6379:6379"
+    networks:
+      - tsi-network
     volumes:
       - redis_data:/data
     command: redis-server --appendonly yes
 
 volumes:
   redis_data:
+
+networks:
+  tsi-network:
+    external: true
+    name: tsi-network

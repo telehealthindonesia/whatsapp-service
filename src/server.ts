@@ -8,6 +8,8 @@ import { whatsAppCore } from './core/baileys.js';
 import { apiKeyAuth } from './middlewares/auth.js';
 import { errorHandler } from './middlewares/errorHandler.js';
 import routes from './routes/index.js';
+import dashboardAuthRoutes from './routes/dashboardAuthRoutes.js';
+import { hasDashboardSession } from './services/dashboardAuth.js';
 
 import fs from 'fs';
 
@@ -21,42 +23,64 @@ app.use(cors());
 app.use(express.json({ limit: '20mb' }));
 app.use(express.urlencoded({ extended: true, limit: '20mb' }));
 
-// Static dashboard files (kompatibel saat dev maupun dist)
+// Dashboard files (kompatibel saat dev maupun dist)
 let publicDir = path.join(__dirname, 'public');
 if (!fs.existsSync(publicDir)) {
   publicDir = path.join(process.cwd(), 'src', 'public');
 }
-app.use(express.static(publicDir));
 
-// Route Dashboard
-app.get('/', (req, res) => {
-  res.sendFile(path.join(publicDir, 'index.html'));
+app.get('/login', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.sendFile(path.join(publicDir, 'login.html'));
 });
 
-// Middleware autentikasi API Key untuk endpoint yang dilindungi
-// Catatan: Endpoint status dan QR diizinkan diakses untuk polling dashboard lokal
-app.use('/api', (req, res, next) => {
-  if (req.path === '/session/status' || req.path === '/session/qr' || req.path === '/health') {
-    return next();
-  }
-  return apiKeyAuth(req, res, next);
-});
-
-// Mount routes API
+// OTP endpoints are public; all other API routes require a dashboard session or API key.
+app.use('/api/auth', dashboardAuthRoutes);
+app.use('/api', apiKeyAuth);
 app.use('/api', routes);
 
-// Error handler terpusat
+function sendDashboardPage(req: express.Request, res: express.Response, page: string): void {
+  if (!hasDashboardSession(req)) {
+    res.redirect('/login');
+    return;
+  }
+
+  res.setHeader('Cache-Control', 'no-store');
+  res.sendFile(path.join(publicDir, page));
+}
+
+app.get('/', (req, res) => {
+  sendDashboardPage(req, res, 'index.html');
+});
+
+app.get('/settings', (req, res) => {
+  sendDashboardPage(req, res, 'settings.html');
+});
+
+// Prevent direct access to dashboard HTML and static files without a session.
+app.use((req, res, next) => {
+  if (req.path.startsWith('/api/')) {
+    next();
+    return;
+  }
+
+  if (!hasDashboardSession(req)) {
+    res.redirect('/login');
+    return;
+  }
+
+  express.static(publicDir)(req, res, next);
+});
+
 app.use(errorHandler);
 
 // Inisialisasi server & Baileys
 const server = app.listen(config.port, async () => {
   logger.info(`===============================================`);
   logger.info(`🚀 TSI WhatsApp Service running on port ${config.port}`);
-  logger.info(`🌐 Dashboard: http://localhost:${config.port}`);
-  logger.info(`🔑 API Key: ${config.apiKey}`);
+  logger.info(`🌐 Dashboard: http://localhost:${config.port}/login`);
   logger.info(`===============================================`);
 
-  // Mulai inisialisasi koneksi Baileys
   await whatsAppCore.init();
 });
 

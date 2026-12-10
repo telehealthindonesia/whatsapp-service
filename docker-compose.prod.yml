@@ -3,8 +3,8 @@ services:
     image: ${ECR_REGISTRY}/${ECR_REPOSITORY}:latest
     container_name: whatsapp-service-app
     restart: unless-stopped
-    ports:
-      - "3000:3000"
+    networks:
+      - tsi-network
     env_file:
       - .env
     environment:
@@ -23,11 +23,16 @@ services:
     image: redis:7-alpine
     container_name: whatsapp-redis
     restart: unless-stopped
-    ports:
-      - "6379:6379"
+    networks:
+      - tsi-network
     volumes:
       - redis_data:/data
     command: redis-server --appendonly yes
 
 volumes:
   redis_data:
+
+networks:
+  tsi-network:
+    external: true
+    name: tsi-network

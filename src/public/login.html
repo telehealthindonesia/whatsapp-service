@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Login - TSI WhatsApp Gateway</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Arial, sans-serif;
+      background: #080c16;
+      color: #f3f4f6;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      padding: 24px;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(circle at 10% 20%, #101828, #080c16 90%);
+    }
+
+    main {
+      width: min(100%, 420px);
+      padding: 32px;
+      border: 1px solid rgba(255, 255, 255, .1);
+      border-radius: 18px;
+      background: rgba(23, 32, 54, .8);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, .35);
+    }
+
+    h1 { margin: 0 0 8px; font-size: 23px; }
+    p { color: #9ca3af; line-height: 1.5; }
+    label { display: block; margin: 20px 0 8px; }
+    input, button {
+      width: 100%;
+      padding: 12px 14px;
+      border: 1px solid rgba(255, 255, 255, .14);
+      border-radius: 9px;
+      font-size: 15px;
+    }
+    input { color: #f3f4f6; background: #0b1220; }
+    button {
+      margin-top: 12px;
+      border: 0;
+      color: #fff;
+      background: linear-gradient(135deg, #25d366, #128c7e);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:disabled { opacity: .6; cursor: wait; }
+    #message { min-height: 24px; margin-top: 16px; }
+    #message.error { color: #fca5a5; }
+    #message.success { color: #6ee7b7; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>TSI WhatsApp Gateway</h1>
+    <p>Masuk dengan kode OTP yang dikirim ke Telegram admin.</p>
+
+    <button id="requestButton" type="button">Kirim OTP ke Telegram</button>
+
+    <form id="verifyForm" hidden>
+      <label for="otp">Kode OTP 6 digit</label>
+      <input id="otp" name="otp" inputmode="numeric" autocomplete="one-time-code"
+        pattern="[0-9]{6}" maxlength="6" required>
+      <button type="submit">Verifikasi dan masuk</button>
+    </form>
+
+    <p id="message" role="status" aria-live="polite"></p>
+  </main>
+
+  <script>
+    const message = document.getElementById('message');
+    const requestButton = document.getElementById('requestButton');
+    const verifyForm = document.getElementById('verifyForm');
+
+    function showMessage(text, type) {
+      message.textContent = text;
+      message.className = type || '';
+    }
+
+    async function readResponse(response) {
+      const body = await response.json();
+      if (!response.ok || body.success !== true) {
+        throw new Error(body.message || 'Permintaan gagal.');
+      }
+      return body;
+    }
+
+    fetch('/api/auth/session')
+      .then(readResponse)
+      .then((body) => {
+        if (body.authenticated) window.location.replace('/');
+      })
+      .catch(() => {});
+
+    requestButton.addEventListener('click', async () => {
+      requestButton.disabled = true;
+      showMessage('Mengirim OTP...', '');
+      try {
+        await readResponse(await fetch('/api/auth/request-otp', { method: 'POST' }));
+        verifyForm.hidden = false;
+        document.getElementById('otp').focus();
+        showMessage('OTP dikirim ke Telegram admin. Kode berlaku terbatas.', 'success');
+      } catch (error) {
+        showMessage(error.message, 'error');
+      } finally {
+        requestButton.disabled = false;
+      }
+    });
+
+    verifyForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const button = verifyForm.querySelector('button');
+      button.disabled = true;
+      try {
+        await readResponse(await fetch('/api/auth/verify-otp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: document.getElementById('otp').value })
+        }));
+        window.location.replace('/');
+      } catch (error) {
+        showMessage(error.message, 'error');
+      } finally {
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

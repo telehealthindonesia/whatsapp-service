@@ -89,6 +89,12 @@ PORT=3000
 NODE_ENV=production
 API_KEY=secret_api_key_whatsapp_tsi
 
+# Telegram dashboard OTP (never commit these secrets)
+TELEGRAM_BOT_TOKEN=your-telegram-bot-token
+TELEGRAM_CHAT_ID=your-admin-chat-id
+DASHBOARD_OTP_TTL_SECONDS=300
+DASHBOARD_COOKIE_SECURE=true
+
 # Session directory di container
 SESSION_DIR=/app/sessions
 
@@ -120,33 +126,32 @@ volumes:
 ```
 Kredensial Baileys tetap tersimpan aman di host VPS selama Anda tidak menghapus folder `sessions` tersebut.
 
+Dashboard di `/` meminta OTP yang dikirim ke Telegram. Buat bot melalui BotFather, kirim `/start` ke bot dari akun admin, lalu set `TELEGRAM_BOT_TOKEN` dan `TELEGRAM_CHAT_ID` pada `.env` VPS sebelum menjalankan container. Setelah login, halaman `/settings` dapat mengubah Chat ID dan masa berlaku OTP; perubahan memerlukan OTP ulang dan tersimpan di folder `sessions`. Token bot hanya dibaca dari environment, tidak disimpan atau ditampilkan oleh UI. Gunakan `DASHBOARD_COOKIE_SECURE=true` di production yang diakses lewat HTTPS.
+
 ---
 
-## 🌐 6. Konfigurasi Nginx Reverse Proxy (Domain & SSL)
+## 🌐 6. Konfigurasi Caddy Reverse Proxy (Domain & SSL)
 
-Jika Anda ingin membuka Dashboard dan REST API melalui domain publik (misal: `wa.telehealthindonesia.com`), pasang Nginx di VPS:
+Pastikan DNS `wa.atmsehat.co.id` mengarah ke IP publik VPS dan container Caddy bergabung ke Docker network `tsi-network`. Jika Caddy belum terhubung, jalankan sekali di VPS:
 
-```nginx
-server {
-    server_name wa.telehealthindonesia.com;
+```bash
+docker network connect tsi-network <nama-container-caddy>
+```
 
-    location / {
-        proxy_pass http://127.0.0.1:3000;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection 'upgrade';
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_read_timeout 90;
+Tambahkan konfigurasi berikut ke Caddyfile yang digunakan Caddy:
+
+```caddyfile
+wa.atmsehat.co.id {
+    import tenant_common
+
+    reverse_proxy whatsapp-service-app:3000 {
+        lb_try_duration 5s
+        header_up X-Real-IP {remote_host}
     }
 }
 ```
-Aktifkan SSL dengan Certbot:
-```bash
-sudo certbot --nginx -d wa.telehealthindonesia.com
-```
+
+Contoh ini tersedia di [`Caddyfile.example`](./Caddyfile.example). Caddy akan mengurus HTTPS otomatis jika port 80 dan 443 pada VPS dapat diakses dari internet. Aplikasi dan Redis tidak perlu mempublikasikan port ke host; Caddy meneruskan trafik ke aplikasi melalui `tsi-network`.
 
 ---
 
