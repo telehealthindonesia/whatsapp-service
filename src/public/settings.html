@@ -161,8 +161,17 @@
 
     document.getElementById('logoutLink').addEventListener('click', async (event) => {
       event.preventDefault();
-      await fetch('/api/auth/logout', { method: 'POST' });
-      window.location.replace('/login');
+      try {
+        const response = await fetch('/api/auth/logout', {
+          method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store'
+        });
+        if (!response.ok) throw new Error('Logout gagal.');
+        window.location.replace('/login?logged_out=1');
+      } catch (error) {
+        showMessage(error.message, 'error');
+      }
     });
 
     loadSettings();

@@ -49,10 +49,11 @@ router.post('/verify-otp', (req, res) => {
   res.json({ success: true });
 });
 
-router.post('/logout', requireDashboardSession, (req, res) => {
+router.post('/logout', (req, res) => {
   clearDashboardSession(req);
+  res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Set-Cookie', getDashboardSessionCookie('', 0));
-  res.json({ success: true });
+  res.json({ success: true, message: 'Dashboard logged out.' });
 });
 
 router.get('/config', requireDashboardSession, (_req, res) => {
