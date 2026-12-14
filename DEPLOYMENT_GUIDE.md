@@ -1,30 +1,26 @@
-# 🚀 Panduan CI/CD: Push ke AWS ECR & Auto-Deploy ke VPS
+# 🚀 Panduan CI/CD: Auto-Deploy ke VPS via GitHub Actions
 
-Dokumentasi ini menjelaskan alur kerja otomatisasi **CI/CD (Continuous Integration & Continuous Deployment)** untuk layanan **WhatsApp Service** menggunakan **GitHub Actions**, **Amazon Elastic Container Registry (AWS ECR)**, dan server **VPS** (seperti Hostinger / AWS EC2 / DigitalOcean).
+Dokumentasi ini menjelaskan alur kerja otomatisasi **CI/CD (Continuous Integration & Continuous Deployment)** untuk layanan **WhatsApp Service** langsung dari **Laptop → GitHub Actions → VPS** (tanpa AWS ECR / container registry eksternal).
 
 ---
 
 ## 📌 1. Diagram Alur CI/CD
 
 ```text
-[Developer / Tim]
+[Laptop / Developer]
        │
        ▼ (git push origin main)
 [GitHub Repository: whatsapp-service]
        │
        ▼ (Trigger GitHub Actions Runner: ubuntu-latest)
   1. Checkout kode sumber
-  2. Setup AWS Credentials & login ke AWS ECR
-  3. Build Docker Image (multi-stage) dengan cache GitHub Actions (type=gha)
-  4. Push Docker Image ke AWS ECR (tag: latest & commit-sha)
-  5. Generate Temporary Auth Token ECR (aws ecr get-login-password)
-  6. SSH Remote ke VPS Server
+  2. Verifikasi build TypeScript (npm ci && npm run build)
+  3. Kirim source code terbaru ke VPS via SSH (tanpa menimpa .env, sessions, uploads)
        │
        ▼ (Eksekusi otomatis di dalam VPS via SSH)
-  7. docker login ke AWS ECR menggunakan temporary token
-  8. docker pull image whatsapp-service terbaru
-  9. docker compose up -d (memperbarui container tanpa menghapus sesi)
- 10. Health check status koneksi & membersihkan image dangling
+  4. Pastikan Docker network tsi-network tersedia
+  5. docker compose -f docker-compose.prod.yml up -d --build
+  6. Health check status aplikasi & membersihkan image dangling
 ```
 
 ---
@@ -36,8 +32,6 @@ Masuk ke **GitHub Repo** > **Settings** > **Secrets and variables** > **Actions*
 ### A. Repository Secrets (Wajib)
 | Nama Secret | Deskripsi | Contoh Nilai |
 | :--- | :--- | :--- |
-| `AWS_ACCESS_KEY_ID` | Access Key pengguna IAM AWS | `AKIAIOSFODNN7EXAMPLE` |
-| `AWS_SECRET_ACCESS_KEY` | Secret Access Key IAM AWS | `wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY` |
 | `VPS_HOST` | IP Publik atau Hostname VPS Anda | `103.123.45.67` |
 | `VPS_USERNAME` | User SSH di VPS (memiliki akses docker) | `root` atau `ubuntu` |
 | `VPS_SSH_KEY` | Private SSH Key (format PEM/OpenSSH) | `-----BEGIN OPENSSH PRIVATE KEY----- ...` |
@@ -46,27 +40,11 @@ Masuk ke **GitHub Repo** > **Settings** > **Secrets and variables** > **Actions*
 ### B. Repository Variables *(Opsional - sudah ada default di workflow)*
 | Nama Variable | Default jika kosong | Keterangan |
 | :--- | :--- | :--- |
-| `AWS_REGION` | `ap-southeast-2` | Region AWS tempat ECR berada |
-| `ECR_REPOSITORY` | `whatsapp-service` | Nama repositori ECR di AWS |
 | `VPS_DEPLOY_PATH` | `/var/www/whatsapp-service` | Lokasi folder project di VPS |
 
 ---
 
-## ☁️ 3. Persiapan di AWS ECR
-
-1. Masuk ke **AWS Management Console** > **Amazon ECR**.
-2. Pilih Region yang sama dengan konfigurasi (misal: `ap-southeast-2` Sydney atau `ap-southeast-1` Singapore).
-3. Klik **Create repository**:
-   - Visibility settings: **Private**
-   - Repository name: **`whatsapp-service`**
-   - Tag immutability: **Mutable**
-   - Klik **Create repository**.
-4. Pastikan User IAM (`AWS_ACCESS_KEY_ID`) memiliki policy:
-   - `AmazonEC2ContainerRegistryPowerUser` (atau izin `ecr:GetAuthorizationToken`, `ecr:BatchCheckLayerAvailability`, `ecr:PutImage`, dll).
-
----
-
-## 🖥️ 4. Persiapan di VPS Server
+## 🖥️ 3. Persiapan di VPS Server
 
 ### 1. Instalasi Docker & Compose
 Pastikan VPS sudah memiliki Docker Engine dan Docker Compose:
@@ -114,7 +92,7 @@ ENABLE_TYPING_SIMULATION=true
 
 ---
 
-## 🛡️ 5. Catatan Penting: Persistensi Sesi WhatsApp
+## 🛡️ 4. Catatan Penting: Persistensi Sesi WhatsApp
 
 Saat CI/CD melakukan update kode dan me-restart container, sesi login WhatsApp **TIDAK AKAN HILANG / TIDAK LOGOUT**. 
 
@@ -130,7 +108,7 @@ Dashboard di `/` meminta OTP yang dikirim ke Telegram. Buat bot melalui BotFathe
 
 ---
 
-## 🌐 6. Konfigurasi Caddy Reverse Proxy (Domain & SSL)
+## 🌐 5. Konfigurasi Caddy Reverse Proxy (Domain & SSL)
 
 Pastikan DNS `wa.atmsehat.co.id` mengarah ke IP publik VPS dan container Caddy bergabung ke Docker network `tsi-network`. Jika Caddy belum terhubung, jalankan sekali di VPS:
 
@@ -155,12 +133,12 @@ Contoh ini tersedia di [`Caddyfile.example`](./Caddyfile.example). Caddy akan me
 
 ---
 
-## 🧪 7. Menjalankan CI/CD
+## 🧪 6. Menjalankan CI/CD
 
 Cukup lakukan push ke branch `main`:
 ```bash
 git add .
-git commit -m "feat: setup CI/CD pipeline AWS ECR and VPS deployment"
+git commit -m "feat: deploy directly to VPS via GitHub Actions"
 git push origin main
 ```
-Atau jalankan secara manual melalui menu tab **Actions** di GitHub repository > **Deploy WhatsApp Service to AWS ECR & VPS** > **Run workflow**.
+Atau jalankan secara manual melalui menu tab **Actions** di GitHub repository > **Deploy WhatsApp Service to VPS** > **Run workflow**.

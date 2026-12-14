@@ -1,6 +1,9 @@
 services:
   app:
-    image: ${ECR_REGISTRY}/${ECR_REPOSITORY}:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: whatsapp-service:latest
     container_name: whatsapp-service-app
     restart: unless-stopped
     networks:
