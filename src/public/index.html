@@ -520,10 +520,20 @@
 
     async function logoutSession() {
       if (!confirm('Logout akan menghapus sesi WhatsApp saat ini dan memerlukan scan ulang. Lanjutkan?')) return;
-      await fetch('/api/session/logout', {
-        method: 'DELETE'
-      });
-      setTimeout(checkStatus, 2000);
+      try {
+        const response = await fetch('/api/session/logout', {
+          method: 'DELETE',
+          credentials: 'same-origin',
+          cache: 'no-store'
+        });
+        const result = await response.json();
+        if (!response.ok || result.success !== true) {
+          throw new Error(result.message || `Logout gagal (HTTP ${response.status}).`);
+        }
+        setTimeout(checkStatus, 2000);
+      } catch (error) {
+        alert(error instanceof Error ? error.message : 'Logout sesi gagal.');
+      }
     }
 
     async function handleSendMessage(e) {

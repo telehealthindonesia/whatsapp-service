@@ -37,7 +37,9 @@ class WhatsAppServiceCore {
     lastConnectedAt: null,
   };
   private isInitializing = false;
+  private isLoggingOut = false;
   private reconnectAttempts = 0;
+  private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   private maxReconnectDelay = 30000;
 
   public getState(): WhatsAppSessionState {
@@ -110,7 +112,8 @@ class WhatsAppServiceCore {
 
         if (connection === 'close') {
           const statusCode = (lastDisconnect?.error as Boom)?.output?.statusCode;
-          const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
+          const shouldReconnect =
+            statusCode !== DisconnectReason.loggedOut && !this.isLoggingOut;
 
           this.state.status = 'disconnected';
           this.state.user = null;
@@ -129,9 +132,17 @@ class WhatsAppServiceCore {
             this.scheduleReconnect();
           } else {
             logger.warn('Session logged out. Clearing credentials directory...');
-            this.clearSession();
+            try {
+              this.clearSession();
+            } catch (err) {
+              logger.error({ err }, 'Failed to clear session credentials');
+            }
           }
         } else if (connection === 'open') {
+          if (this.reconnectTimer) {
+            clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = undefined;
+          }
           this.reconnectAttempts = 0;
           this.state.status = 'connected';
           this.state.qrCode = null;
@@ -194,10 +205,15 @@ class WhatsAppServiceCore {
   }
 
   private scheduleReconnect() {
+    if (this.reconnectTimer || this.isLoggingOut) {
+      return;
+    }
+
     this.reconnectAttempts++;
     const delay = Math.min(this.reconnectAttempts * 2000, this.maxReconnectDelay);
     logger.info(`Scheduling reconnect attempt ${this.reconnectAttempts} in ${delay}ms...`);
-    setTimeout(() => {
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = undefined;
       this.init();
     }, delay);
   }
@@ -226,29 +242,39 @@ class WhatsAppServiceCore {
   }
 
   public async logout(): Promise<void> {
-    if (this.sock) {
+    this.isLoggingOut = true;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = undefined;
+    }
+
+    const socket = this.sock;
+    this.sock = null;
+    if (socket) {
       try {
-        await this.sock.logout();
+        await socket.logout();
       } catch (err) {
         logger.warn({ err }, 'Error during logout');
       }
-      this.sock = null;
     }
-    this.clearSession();
     this.state.status = 'disconnected';
     this.state.qrCode = null;
     this.state.qrCodeDataUrl = null;
     this.state.user = null;
+    try {
+      this.clearSession();
+    } finally {
+      this.isLoggingOut = false;
+    }
+    await this.init();
   }
 
   public clearSession(): void {
     if (fs.existsSync(config.sessionDir)) {
-      try {
-        fs.rmSync(config.sessionDir, { recursive: true, force: true });
-        logger.info('Session directory cleared successfully.');
-      } catch (err: any) {
-        logger.error({ error: err.message }, 'Failed to clear session directory');
+      for (const entry of fs.readdirSync(config.sessionDir)) {
+        fs.rmSync(path.join(config.sessionDir, entry), { recursive: true, force: true });
       }
+      logger.info('Session credentials cleared successfully.');
     }
   }
 
