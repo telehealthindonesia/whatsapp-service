@@ -3,4 +3,6 @@ dist/
 sessions/
 uploads/
 .env
+.env.*
+!.env.example
 *.log

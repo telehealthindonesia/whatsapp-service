@@ -3,12 +3,23 @@ import path from 'path';
 
 dotenv.config();
 
+const nodeEnv = process.env.NODE_ENV || 'development';
+
 export const config = {
   port: parseInt(process.env.PORT || '3500', 10),
-  nodeEnv: process.env.NODE_ENV || 'development',
+  nodeEnv,
   apiKey: process.env.API_KEY || 'secret_api_key_whatsapp_tsi',
   sessionDir: path.resolve(process.env.SESSION_DIR || './sessions'),
-  
+
+  dashboard: {
+    username: (process.env.DASHBOARD_USERNAME || 'admin').trim(),
+    password: process.env.DASHBOARD_PASSWORD || 'admin123',
+    cookieSecure:
+      process.env.DASHBOARD_COOKIE_SECURE === undefined
+        ? nodeEnv === 'production'
+        : process.env.DASHBOARD_COOKIE_SECURE === 'true',
+  },
+
   redis: {
     host: process.env.REDIS_HOST || '127.0.0.1',
     port: parseInt(process.env.REDIS_PORT || '6500', 10),

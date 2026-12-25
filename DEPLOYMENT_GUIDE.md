@@ -1,6 +1,6 @@
-# 🚀 Panduan CI/CD: Laptop → GitHub Actions → VPS
+# 🚀 Panduan CI/CD: Auto-Deploy ke VPS via GitHub Actions
 
-Dokumentasi ini menjelaskan alur kerja otomatisasi **CI/CD (Continuous Integration & Continuous Deployment)** langsung dari **Laptop → GitHub Actions → VPS** menggunakan **SSH + Docker Compose** (tanpa perlu container registry eksternal).
+Dokumentasi ini menjelaskan alur kerja otomatisasi **CI/CD (Continuous Integration & Continuous Deployment)** untuk layanan **WhatsApp Service** langsung dari **Laptop → GitHub Actions → VPS** (tanpa AWS ECR / container registry eksternal).
 
 ---
 
@@ -10,16 +10,17 @@ Dokumentasi ini menjelaskan alur kerja otomatisasi **CI/CD (Continuous Integrati
 [Laptop / Developer]
        │
        ▼ (git push origin main)
-[GitHub Actions Runner: ubuntu-latest]
-  1. Checkout kode sumber dari repository
-  2. Setup SSH key ke VPS
-  3. Transfer kode terbaru ke VPS via SSH (tanpa menimpa .env, sessions, uploads)
+[GitHub Repository: whatsapp-service]
+       │
+       ▼ (Trigger GitHub Actions Runner: ubuntu-latest)
+  1. Checkout kode sumber
+  2. Verifikasi build TypeScript (npm ci && npm run build)
+  3. Kirim source code terbaru ke VPS via SSH (tanpa menimpa .env, sessions, uploads)
        │
        ▼ (Eksekusi otomatis di dalam VPS via SSH)
-[VPS Server]
-  4. Build Docker image & jalankan/perbarui container (docker compose -f docker-compose.prod.yml up -d --build)
-  5. Health check http://127.0.0.1:3500/api/session/status
-  6. Membersihkan image dangling (docker image prune -f)
+  4. Pastikan Docker network tsi-network tersedia
+  5. docker compose -f docker-compose.prod.yml up -d --build
+  6. Health check status aplikasi (port 3500) & membersihkan image dangling
 ```
 
 ---
@@ -66,6 +67,11 @@ PORT=3500
 NODE_ENV=production
 API_KEY=secret_api_key_whatsapp_tsi
 
+# Dashboard login credentials (ganti dengan password kuat di production)
+DASHBOARD_USERNAME=admin
+DASHBOARD_PASSWORD=ganti_dengan_password_kuat
+DASHBOARD_COOKIE_SECURE=true
+
 # Session directory di container
 SESSION_DIR=/app/sessions
 
@@ -98,33 +104,32 @@ volumes:
 ```
 Kredensial Baileys tetap tersimpan aman di host VPS selama Anda tidak menghapus folder `sessions` tersebut.
 
+Dashboard di `/` diproteksi dengan login **Username & Password**. Set `DASHBOARD_USERNAME` dan `DASHBOARD_PASSWORD` pada `.env` VPS sebelum menjalankan container. Setelah login, halaman `/settings` dapat digunakan untuk mengubah username atau password; perubahan disimpan terenkripsi (`scrypt` hash) di folder `sessions`. Gunakan `DASHBOARD_COOKIE_SECURE=true` di production yang diakses lewat HTTPS.
+
 ---
 
-## 🌐 5. Konfigurasi Nginx Reverse Proxy (Domain & SSL)
+## 🌐 5. Konfigurasi Caddy Reverse Proxy (Domain & SSL)
 
-Jika Anda ingin membuka Dashboard dan REST API melalui domain publik (misal: `wa.telehealthindonesia.com`), pasang Nginx di VPS:
+Pastikan DNS `wa.atmsehat.co.id` mengarah ke IP publik VPS dan container Caddy bergabung ke Docker network `tsi-network`. Jika Caddy belum terhubung, jalankan sekali di VPS:
 
-```nginx
-server {
-    server_name wa.telehealthindonesia.com;
+```bash
+docker network connect tsi-network <nama-container-caddy>
+```
 
-    location / {
-        proxy_pass http://127.0.0.1:3500;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection 'upgrade';
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_read_timeout 90;
+Tambahkan konfigurasi berikut ke Caddyfile yang digunakan Caddy:
+
+```caddyfile
+wa.atmsehat.co.id {
+    import tenant_common
+
+    reverse_proxy whatsapp-service-app:3500 {
+        lb_try_duration 5s
+        header_up X-Real-IP {remote_host}
     }
 }
 ```
-Aktifkan SSL dengan Certbot:
-```bash
-sudo certbot --nginx -d wa.telehealthindonesia.com
-```
+
+Contoh ini tersedia di [`Caddyfile.example`](./Caddyfile.example). Caddy akan mengurus HTTPS otomatis jika port 80 dan 443 pada VPS dapat diakses dari internet. Port container hanya di-bind ke `127.0.0.1` pada host dan Caddy meneruskan trafik ke aplikasi melalui `tsi-network`.
 
 ---
 
@@ -133,7 +138,7 @@ sudo certbot --nginx -d wa.telehealthindonesia.com
 Dari laptop, cukup push ke branch `main`:
 ```bash
 git add .
-git commit -m "chore: deploy whatsapp service"
+git commit -m "feat: deploy directly to VPS via GitHub Actions"
 git push origin main
 ```
-Atau jalankan secara manual melalui tab **Actions** di GitHub repository > **Deploy WhatsApp Service to VPS** > **Run workflow**.
+Atau jalankan secara manual melalui menu tab **Actions** di GitHub repository > **Deploy WhatsApp Service to VPS** > **Run workflow**.

@@ -7,7 +7,9 @@ services:
     container_name: whatsapp-service-app
     restart: unless-stopped
     ports:
-      - "3500:3500"
+      - "127.0.0.1:3500:3500"
+    networks:
+      - tsi-network
     env_file:
       - .env
     environment:
@@ -28,10 +30,17 @@ services:
     container_name: whatsapp-redis
     restart: unless-stopped
     ports:
-      - "6500:6500"
+      - "127.0.0.1:6500:6500"
+    networks:
+      - tsi-network
     volumes:
       - redis_data:/data
     command: redis-server --port 6500 --appendonly yes
 
 volumes:
   redis_data:
+
+networks:
+  tsi-network:
+    external: true
+    name: tsi-network

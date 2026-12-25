@@ -11,74 +11,89 @@ env:
 
 jobs:
   deploy:
-    name: Sync & Deploy to VPS
+    name: Build Check & Deploy to VPS
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Typecheck & Build Verification
+        run: |
+          npm ci
+          npm run build
+
       - name: Setup SSH Key
         run: |
           mkdir -p ~/.ssh
-          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_vps
-          chmod 600 ~/.ssh/id_vps
-          ssh-keyscan -p ${{ secrets.VPS_PORT || 22 }} -H ${{ secrets.VPS_HOST }} >> ~/.ssh/known_hosts
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
 
-      - name: Transfer Source Code ke VPS
-        run: |
-          SSH_OPTS="-i ~/.ssh/id_vps -p ${{ secrets.VPS_PORT || 22 }}"
-          VPS_TARGET="${{ secrets.VPS_USERNAME }}@${{ secrets.VPS_HOST }}"
-
-          echo "📁 [1/5] Mempersiapkan direktori di VPS (${{ env.DEPLOY_DIR }})..."
-          ssh $SSH_OPTS $VPS_TARGET "mkdir -p ${{ env.DEPLOY_DIR }}/sessions ${{ env.DEPLOY_DIR }}/uploads && rm -rf ${{ env.DEPLOY_DIR }}/src"
-
-          echo "📦 [2/5] Mengirim kode terbaru ke VPS (tanpa menimpa .env, sessions, uploads)..."
-          tar \
-            --exclude='.git' \
-            --exclude='.github' \
-            --exclude='node_modules' \
-            --exclude='dist' \
-            --exclude='sessions' \
-            --exclude='uploads' \
-            --exclude='.env' \
-            -czf - . | ssh $SSH_OPTS $VPS_TARGET "tar -xzf - -C ${{ env.DEPLOY_DIR }}"
-
-      - name: Build & Restart Container di VPS
-        uses: appleboy/ssh-action@v1.0.3
+      - name: Sync Source Files to VPS
         env:
-          DEPLOY_DIR: ${{ env.DEPLOY_DIR }}
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USERNAME }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          port: ${{ secrets.VPS_PORT || 22 }}
-          envs: DEPLOY_DIR
-          script_stop: true
-          script: |
-            cd $DEPLOY_DIR
-            chmod -R 775 $DEPLOY_DIR/sessions $DEPLOY_DIR/uploads || true
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USERNAME: ${{ secrets.VPS_USERNAME }}
+          VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+        run: |
+          echo "📁 [1/5] Menyiapkan direktori di VPS ($DEPLOY_DIR)..."
+          ssh -p "$VPS_PORT" -o StrictHostKeyChecking=no "$VPS_USERNAME@$VPS_HOST" \
+            "mkdir -p '$DEPLOY_DIR/sessions' '$DEPLOY_DIR/uploads' && rm -rf '$DEPLOY_DIR/src'"
 
-            # Pastikan file .env ada di VPS sebelum compose dijalankan
-            if [ ! -f .env ]; then
-              cp .env.example .env 2>/dev/null || touch .env
-              echo "⚠️ File $DEPLOY_DIR/.env dibuat otomatis. Silakan sesuaikan konfigurasi environment Anda!"
-            fi
+          echo "📤 [2/5] Mengirim source code terbaru ke VPS..."
+          tar -czf - \
+            src \
+            package.json \
+            package-lock.json \
+            tsconfig.json \
+            Dockerfile \
+            .dockerignore \
+            docker-compose.prod.yml \
+            | ssh -p "$VPS_PORT" -o StrictHostKeyChecking=no "$VPS_USERNAME@$VPS_HOST" \
+              "tar -xzf - -C '$DEPLOY_DIR'"
 
-            echo "🔄 [3/5] Build & restart container WhatsApp Service & Redis..."
-            if docker compose version >/dev/null 2>&1; then
-              docker compose -f docker-compose.prod.yml up -d --build
-            else
-              docker-compose -f docker-compose.prod.yml up -d --build
-            fi
+      - name: Build & Restart Containers on VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USERNAME: ${{ secrets.VPS_USERNAME }}
+          VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+        run: |
+          ssh -p "$VPS_PORT" -o StrictHostKeyChecking=no "$VPS_USERNAME@$VPS_HOST" "DEPLOY_DIR='$DEPLOY_DIR' bash -s" << 'EOF'
+          set -e
 
-            echo "⏳ [4/5] Menunggu inisialisasi socket Baileys..."
-            sleep 5
+          cd "$DEPLOY_DIR"
+          chmod -R 775 sessions uploads || true
 
-            echo "🧹 [5/5] Membersihkan image lama yang tidak terpakai..."
-            docker image prune -f
+          if [ ! -f .env ]; then
+            touch .env
+            echo "⚠️ File $DEPLOY_DIR/.env dibuat otomatis. Silakan lengkapi konfigurasi environment Anda!"
+          fi
 
-            echo "🏥 Health check status..."
-            curl -s http://127.0.0.1:3500/api/session/status || true
+          if ! docker network inspect tsi-network >/dev/null 2>&1; then
+            echo "🌐 Membuat Docker network tsi-network..."
+            docker network create tsi-network
+          fi
 
-            echo "🎉 Deployment WhatsApp Service ke VPS sukses!"
+          echo "🔨 [3/5] Build image & restart container WhatsApp Service & Redis..."
+          if docker compose version >/dev/null 2>&1; then
+            docker compose -f docker-compose.prod.yml up -d --build
+          else
+            docker-compose -f docker-compose.prod.yml up -d --build
+          fi
+
+          echo "⏳ [4/5] Menunggu inisialisasi aplikasi..."
+          sleep 5
+
+          echo "🧹 [5/5] Membersihkan image lama yang tidak terpakai..."
+          docker image prune -f
+
+          echo "🏥 Health check status..."
+          docker exec whatsapp-service-app node -e "fetch('http://127.0.0.1:3500/api/session/status').then(r=>r.text()).then(console.log).catch(e=>console.error(e.message))" || true
+
+          echo "🎉 Deployment WhatsApp Service ke VPS sukses!"
+          EOF
