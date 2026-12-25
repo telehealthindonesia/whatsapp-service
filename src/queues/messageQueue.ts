@@ -2,12 +2,18 @@ import { Queue, Worker, Job } from 'bullmq';
 import { redisConnection } from './redis.js';
 import { whatsAppCore } from '../core/baileys.js';
 import { logger } from '../utils/logger.js';
+import {
+  markMessageFailed,
+  markMessageProcessing,
+  markMessageSent,
+} from '../services/firebaseDb.js';
 import axios from 'axios';
 import fs from 'fs';
 
 export type MessageJobType = 'text' | 'image' | 'document' | 'video' | 'audio' | 'location';
 
 export interface MessageJobData {
+  dbMessageId?: string | null;
   type: MessageJobType;
   to: string; // JID or normalized phone number
   text?: string;
@@ -51,12 +57,16 @@ export const messageWorker = new Worker<MessageJobData>(
       throw new Error('WhatsApp client is not ready. Message will be retried.');
     }
 
+    await markMessageProcessing(job.data.dbMessageId, job.id);
+
     const { type, to, delayMs } = job.data;
+    let sentResult: any;
 
     switch (type) {
       case 'text': {
         if (!job.data.text) throw new Error('Text message content is required');
-        return await whatsAppCore.sendRawMessage(to, { text: job.data.text }, { delayMs });
+        sentResult = await whatsAppCore.sendRawMessage(to, { text: job.data.text }, { delayMs });
+        break;
       }
 
       case 'image': {
@@ -70,7 +80,7 @@ export const messageWorker = new Worker<MessageJobData>(
           throw new Error('No valid image media URL or path provided');
         }
 
-        return await whatsAppCore.sendRawMessage(
+        sentResult = await whatsAppCore.sendRawMessage(
           to,
           {
             image: mediaBuffer,
@@ -78,6 +88,7 @@ export const messageWorker = new Worker<MessageJobData>(
           },
           { delayMs }
         );
+        break;
       }
 
       case 'document': {
@@ -91,7 +102,7 @@ export const messageWorker = new Worker<MessageJobData>(
           throw new Error('No valid document media URL or path provided');
         }
 
-        return await whatsAppCore.sendRawMessage(
+        sentResult = await whatsAppCore.sendRawMessage(
           to,
           {
             document: mediaBuffer,
@@ -101,11 +112,12 @@ export const messageWorker = new Worker<MessageJobData>(
           },
           { delayMs }
         );
+        break;
       }
 
       case 'location': {
         if (!job.data.location) throw new Error('Location coordinates are required');
-        return await whatsAppCore.sendRawMessage(
+        sentResult = await whatsAppCore.sendRawMessage(
           to,
           {
             location: {
@@ -117,17 +129,47 @@ export const messageWorker = new Worker<MessageJobData>(
           },
           { delayMs }
         );
+        break;
       }
 
       default:
         throw new Error(`Unsupported message job type: ${type}`);
     }
+
+    await markMessageSent(job.data.dbMessageId, sentResult?.key?.id ?? null);
+    return sentResult;
   },
   {
     connection: redisConnection,
     concurrency: 1, // Memproses 1 per 1 agar teratur dan aman dari banned
+    autorun: false, // Tunggu WhatsApp terhubung sebelum memproses antrean
   }
 );
+
+let workerStarted = false;
+
+function syncWorkerWithWhatsApp(status: string): void {
+  if (status === 'connected') {
+    if (!workerStarted) {
+      workerStarted = true;
+      logger.info('WhatsApp connected. Starting message queue worker...');
+      void messageWorker.run().catch((err) => {
+        logger.error({ error: err?.message || err }, 'Message worker run error');
+      });
+    } else if (messageWorker.isPaused()) {
+      logger.info('WhatsApp reconnected. Resuming message queue worker...');
+      messageWorker.resume();
+    }
+  } else if (workerStarted && !messageWorker.isPaused()) {
+    logger.warn({ status }, 'WhatsApp not connected. Pausing message queue worker so messages stay queued...');
+    void messageWorker.pause();
+  }
+}
+
+whatsAppCore.onConnectionChange(syncWorkerWithWhatsApp);
+if (whatsAppCore.isReady()) {
+  syncWorkerWithWhatsApp('connected');
+}
 
 messageWorker.on('completed', (job) => {
   logger.info({ jobId: job.id, to: job.data.to }, 'Message job completed successfully');
@@ -135,4 +177,8 @@ messageWorker.on('completed', (job) => {
 
 messageWorker.on('failed', (job, err) => {
   logger.error({ jobId: job?.id, error: err.message }, 'Message job failed');
+  const maxAttempts = job?.opts?.attempts ?? 1;
+  if (job && job.attemptsMade >= maxAttempts) {
+    void markMessageFailed(job.data.dbMessageId, err.message);
+  }
 });

@@ -37,4 +37,12 @@ export const config = {
     maxDelayMs: parseInt(process.env.MAX_MESSAGE_DELAY_MS || '4000', 10),
     enableTypingSimulation: process.env.ENABLE_TYPING_SIMULATION !== 'false',
   },
+
+  firebase: {
+    databaseUrl: (process.env.FIREBASE_DATABASE_URL || '').trim(),
+    projectId: (process.env.FIREBASE_PROJECT_ID || '').trim(),
+    clientEmail: (process.env.FIREBASE_CLIENT_EMAIL || '').trim(),
+    privateKey: (process.env.FIREBASE_PRIVATE_KEY || '').replace(/\\n/g, '\n'),
+    serviceAccountPath: (process.env.FIREBASE_SERVICE_ACCOUNT_PATH || '').trim(),
+  },
 };

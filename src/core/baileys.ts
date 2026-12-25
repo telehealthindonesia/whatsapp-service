@@ -16,6 +16,7 @@ import { Boom } from '@hapi/boom';
 import { config } from '../config/env.js';
 import { logger } from '../utils/logger.js';
 import { sendWebhook } from '../services/webhook.js';
+import { saveInboundMessage, updateMessageAckStatus } from '../services/firebaseDb.js';
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'qr_ready' | 'connected';
 
@@ -41,6 +42,24 @@ class WhatsAppServiceCore {
   private reconnectAttempts = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   private maxReconnectDelay = 30000;
+  private connectionListeners = new Set<(status: ConnectionState) => void>();
+
+  public onConnectionChange(listener: (status: ConnectionState) => void): () => void {
+    this.connectionListeners.add(listener);
+    return () => this.connectionListeners.delete(listener);
+  }
+
+  private setStatus(status: ConnectionState): void {
+    if (this.state.status === status) return;
+    this.state.status = status;
+    for (const listener of this.connectionListeners) {
+      try {
+        listener(status);
+      } catch (err) {
+        logger.error({ err }, 'Connection state listener error');
+      }
+    }
+  }
 
   public getState(): WhatsAppSessionState {
     return { ...this.state };
@@ -61,7 +80,7 @@ class WhatsAppServiceCore {
     }
 
     this.isInitializing = true;
-    this.state.status = 'connecting';
+    this.setStatus('connecting');
 
     try {
       if (!fs.existsSync(config.sessionDir)) {
@@ -94,7 +113,7 @@ class WhatsAppServiceCore {
         const { connection, lastDisconnect, qr } = update;
 
         if (qr) {
-          this.state.status = 'qr_ready';
+          this.setStatus('qr_ready');
           this.state.qrCode = qr;
           try {
             this.state.qrCodeDataUrl = await QRCode.toDataURL(qr, { width: 300, margin: 2 });
@@ -115,7 +134,7 @@ class WhatsAppServiceCore {
           const shouldReconnect =
             statusCode !== DisconnectReason.loggedOut && !this.isLoggingOut;
 
-          this.state.status = 'disconnected';
+          this.setStatus('disconnected');
           this.state.user = null;
           this.state.qrCode = null;
           this.state.qrCodeDataUrl = null;
@@ -144,13 +163,13 @@ class WhatsAppServiceCore {
             this.reconnectTimer = undefined;
           }
           this.reconnectAttempts = 0;
-          this.state.status = 'connected';
           this.state.qrCode = null;
           this.state.qrCodeDataUrl = null;
           this.state.lastConnectedAt = new Date().toISOString();
 
           const user = this.sock?.user;
           this.state.user = user ? { id: user.id, name: user.name } : null;
+          this.setStatus('connected');
 
           logger.info({ user: this.state.user }, 'WhatsApp connection established successfully!');
 
@@ -188,6 +207,7 @@ class WhatsAppServiceCore {
       // Tangani update status pesan (Ack, read receipt)
       this.sock.ev.on('messages.update', async (messageUpdates) => {
         for (const update of messageUpdates) {
+          void updateMessageAckStatus(update.key?.id, update.update?.status);
           sendWebhook({
             event: 'message.status',
             timestamp: Date.now(),
@@ -196,7 +216,7 @@ class WhatsAppServiceCore {
         }
       });
     } catch (error: any) {
-      this.state.status = 'disconnected';
+      this.setStatus('disconnected');
       logger.error({ error: error.message }, 'Error during WhatsApp initialization');
       this.scheduleReconnect();
     } finally {
@@ -237,7 +257,7 @@ class WhatsAppServiceCore {
       }
     }
     this.sock = null;
-    this.state.status = 'disconnected';
+    this.setStatus('disconnected');
     await this.init();
   }
 
@@ -257,7 +277,7 @@ class WhatsAppServiceCore {
         logger.warn({ err }, 'Error during logout');
       }
     }
-    this.state.status = 'disconnected';
+    this.setStatus('disconnected');
     this.state.qrCode = null;
     this.state.qrCodeDataUrl = null;
     this.state.user = null;
@@ -272,6 +292,7 @@ class WhatsAppServiceCore {
   public clearSession(): void {
     if (fs.existsSync(config.sessionDir)) {
       for (const entry of fs.readdirSync(config.sessionDir)) {
+        if (entry === 'dashboard-auth.json' || entry.startsWith('firebase-')) continue;
         fs.rmSync(path.join(config.sessionDir, entry), { recursive: true, force: true });
       }
       logger.info('Session credentials cleared successfully.');
@@ -296,6 +317,17 @@ class WhatsAppServiceCore {
     const messageType = Object.keys(messageContent)[0];
 
     logger.info({ sender, pushName, messageType, text }, 'Incoming message received');
+
+    if (sender) {
+      void saveInboundMessage({
+        waMessageId: msg.key.id ?? null,
+        remoteJid: sender,
+        pushName,
+        isGroup: sender.endsWith('@g.us'),
+        type: messageType || 'unknown',
+        content: text || null,
+      });
+    }
 
     sendWebhook({
       event: 'message.received',

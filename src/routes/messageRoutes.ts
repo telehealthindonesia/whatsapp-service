@@ -20,5 +20,6 @@ router.post('/send-text', MessageController.sendText);
 router.post('/send-media', upload.single('file'), MessageController.sendMedia);
 router.post('/send-location', MessageController.sendLocation);
 router.get('/queue-status', MessageController.getQueueStatus);
+router.get('/history', MessageController.getHistory);
 
 export default router;

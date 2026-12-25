@@ -87,6 +87,14 @@ WEBHOOK_SECRET=secret_webhook_key
 MIN_MESSAGE_DELAY_MS=2000
 MAX_MESSAGE_DELAY_MS=4000
 ENABLE_TYPING_SIMULATION=true
+
+# Firebase Realtime Database (opsional - aktif otomatis jika diisi)
+FIREBASE_DATABASE_URL=https://your-project-id-default-rtdb.asia-southeast1.firebasedatabase.app
+FIREBASE_PROJECT_ID=your-project-id
+FIREBASE_CLIENT_EMAIL=firebase-adminsdk-xxxx@your-project-id.iam.gserviceaccount.com
+FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+# Atau gunakan file JSON service account di folder sessions:
+# FIREBASE_SERVICE_ACCOUNT_PATH=/app/sessions/firebase-service-account.json
 ```
 
 ---

@@ -477,7 +477,8 @@
         const res = await fetch('/api/messages/queue-status');
         const json = await res.json();
         if (json.success && json.data) {
-          document.getElementById('queueWaiting').innerText = json.data.waiting || 0;
+          const pendingCount = (json.data.waiting || 0) + (json.data.delayed || 0);
+          document.getElementById('queueWaiting').innerText = pendingCount;
           document.getElementById('queueActive').innerText = json.data.active || 0;
           document.getElementById('queueCompleted').innerText = json.data.completed || 0;
           document.getElementById('queueFailed').innerText = json.data.failed || 0;

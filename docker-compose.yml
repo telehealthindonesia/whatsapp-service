@@ -26,6 +26,11 @@ services:
       - MIN_MESSAGE_DELAY_MS=${MIN_MESSAGE_DELAY_MS:-2000}
       - MAX_MESSAGE_DELAY_MS=${MAX_MESSAGE_DELAY_MS:-4000}
       - ENABLE_TYPING_SIMULATION=${ENABLE_TYPING_SIMULATION:-true}
+      - FIREBASE_DATABASE_URL=${FIREBASE_DATABASE_URL:-}
+      - FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID:-}
+      - FIREBASE_CLIENT_EMAIL=${FIREBASE_CLIENT_EMAIL:-}
+      - FIREBASE_PRIVATE_KEY=${FIREBASE_PRIVATE_KEY:-}
+      - FIREBASE_SERVICE_ACCOUNT_PATH=${FIREBASE_SERVICE_ACCOUNT_PATH:-}
     volumes:
       - ./sessions:/app/sessions
       - ./uploads:/app/uploads
@@ -51,5 +56,4 @@ volumes:
 
 networks:
   tsi-network:
-    external: true
     name: tsi-network
