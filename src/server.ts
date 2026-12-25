@@ -227,12 +227,33 @@ const server = app.listen(config.port, async () => {
 });
 
 // Graceful shutdown
+let isShuttingDown = false;
 async function gracefulShutdown(signal: string) {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+
   logger.info({ signal }, 'Received termination signal. Closing service gracefully...');
-  server.close(async () => {
+
+  // Pastikan semua socket WhatsApp ditutup rapi & creds.json selesai ditulis (tanpa logout)
+  try {
+    await Promise.race([
+      whatsAppCore.shutdownAll(),
+      new Promise((resolve) => setTimeout(resolve, 6000)),
+    ]);
+  } catch (err) {
+    logger.error({ err }, 'Error while shutting down WhatsApp sessions');
+  }
+
+  server.close(() => {
     logger.info('HTTP server closed.');
     process.exit(0);
   });
+
+  // Fallback jika ada koneksi HTTP keep-alive yang menggantung
+  setTimeout(() => {
+    logger.warn('Forcing process exit after shutdown timeout.');
+    process.exit(0);
+  }, 5000).unref();
 }
 
 process.on('SIGINT', () => gracefulShutdown('SIGINT'));

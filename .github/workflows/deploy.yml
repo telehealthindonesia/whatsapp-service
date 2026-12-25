@@ -67,7 +67,9 @@ jobs:
           set -e
 
           cd "$DEPLOY_DIR"
-          chmod -R 775 sessions uploads || true
+          # Pastikan kepemilikan folder sesuai dengan USER node (UID/GID 1000) di container Dockerfile
+          chown -R 1000:1000 sessions uploads 2>/dev/null || sudo chown -R 1000:1000 sessions uploads 2>/dev/null || true
+          chmod -R u+rwX,g+rwX sessions uploads || true
 
           if [ ! -f .env ]; then
             touch .env

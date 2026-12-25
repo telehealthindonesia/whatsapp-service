@@ -17,7 +17,11 @@ import { Boom } from '@hapi/boom';
 import { config } from '../config/env.js';
 import { logger } from '../utils/logger.js';
 import { sendWebhook } from '../services/webhook.js';
-import { saveInboundMessage, updateMessageAckStatus } from '../services/firebaseDb.js';
+import {
+  saveDeviceOutboundMessage,
+  saveInboundMessage,
+  updateMessageAckStatus,
+} from '../services/firebaseDb.js';
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'qr_ready' | 'connected';
 
@@ -38,6 +42,56 @@ function sanitizeSessionDirName(userId: string): string {
   return userId.replace(/[^a-zA-Z0-9_-]/g, '_');
 }
 
+const IGNORED_MESSAGE_KEYS = new Set([
+  'messageContextInfo',
+  'senderKeyDistributionMessage',
+  'protocolMessage',
+]);
+
+function extractMessageDetails(
+  rawMessage: WAMessage['message']
+): { type: string; text: string; filename: string | null } | null {
+  if (!rawMessage) return null;
+
+  // Buka wrapper ephemeral / viewOnce / documentWithCaption jika ada
+  const unwrapped =
+    rawMessage.ephemeralMessage?.message ??
+    rawMessage.viewOnceMessage?.message ??
+    rawMessage.viewOnceMessageV2?.message ??
+    rawMessage.documentWithCaptionMessage?.message ??
+    rawMessage;
+
+  const contentKeys = Object.keys(unwrapped).filter((k) => !IGNORED_MESSAGE_KEYS.has(k));
+  if (contentKeys.length === 0) {
+    return null;
+  }
+
+  const type = contentKeys[0];
+  const text =
+    unwrapped.conversation ||
+    unwrapped.extendedTextMessage?.text ||
+    unwrapped.imageMessage?.caption ||
+    unwrapped.videoMessage?.caption ||
+    unwrapped.documentMessage?.caption ||
+    '';
+
+  const filename = unwrapped.documentMessage?.fileName ?? null;
+  return { type, text, filename };
+}
+
+function extractMessageTimestampMs(rawTimestamp: WAMessage['messageTimestamp']): number | null {
+  if (typeof rawTimestamp === 'number' && Number.isFinite(rawTimestamp)) {
+    return rawTimestamp > 1e12 ? rawTimestamp : rawTimestamp * 1000;
+  }
+  if (rawTimestamp && typeof rawTimestamp === 'object' && 'toNumber' in rawTimestamp) {
+    const num = (rawTimestamp as { toNumber: () => number }).toNumber();
+    if (Number.isFinite(num)) {
+      return num > 1e12 ? num : num * 1000;
+    }
+  }
+  return null;
+}
+
 class WhatsAppSessionInstance {
   public readonly userId: string;
   private readonly sessionDir: string;
@@ -51,8 +105,11 @@ class WhatsAppSessionInstance {
   private isPairingInProgress = false;
   private pairingReadyResolvers: Array<{ resolve: () => void; reject: (err: Error) => void }> = [];
   private reconnectAttempts = 0;
+  private badSessionAttempts = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   private maxReconnectDelay = 30000;
+  private pendingSaveCreds: Promise<void> = Promise.resolve();
+  private readonly recentApiSentIds = new Map<string, number>();
 
   constructor(userId: string, sessionDir: string, onStatusChange: (status: ConnectionState) => void) {
     this.userId = userId;
@@ -136,12 +193,12 @@ class WhatsAppSessionInstance {
       const { state, saveCreds } = await useMultiFileAuthState(this.sessionDir);
       let version: [number, number, number] | undefined;
       try {
-        const waWeb = await fetchLatestWaWebVersion({});
+        const waWeb = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(5000) });
         if (waWeb.isLatest && waWeb.version) {
           version = waWeb.version;
           logger.info({ userId: this.userId, version, source: 'wa-web' }, 'Initializing user WhatsApp session');
         } else {
-          const latest = await fetchLatestBaileysVersion();
+          const latest = await fetchLatestBaileysVersion({ signal: AbortSignal.timeout(5000) });
           version = latest.version;
           logger.info({ userId: this.userId, version, source: 'baileys-github', isLatest: latest.isLatest }, 'Initializing user WhatsApp session');
         }
@@ -165,9 +222,8 @@ class WhatsAppSessionInstance {
       });
 
       this.sock = socket;
-      let pendingSaveCreds: Promise<void> = Promise.resolve();
       socket.ev.on('creds.update', () => {
-        pendingSaveCreds = pendingSaveCreds
+        this.pendingSaveCreds = this.pendingSaveCreds
           .then(() => saveCreds())
           .catch((err) => {
             logger.error({ err, userId: this.userId }, 'Failed to save WhatsApp creds');
@@ -214,7 +270,7 @@ class WhatsAppSessionInstance {
             !isLoggedOut && !this.isLoggingOut && !this.isSuppressingReconnect;
 
           // Pastikan creds.json selesai ditulis ke disk sebelum reconnect (wajib pada kode 515 setelah pairing)
-          await pendingSaveCreds;
+          await this.pendingSaveCreds;
           if (isRestartRequired && shouldReconnect) {
             try {
               await saveCreds();
@@ -257,12 +313,32 @@ class WhatsAppSessionInstance {
             this.userId
           );
 
-          if (isLoggedOut || isBadSession) {
-            logger.warn({ userId: this.userId, statusCode }, 'Clearing invalid/logged-out user session credentials...');
+          if (isLoggedOut) {
+            logger.warn({ userId: this.userId, statusCode }, 'Clearing logged-out user session credentials...');
             try {
               this.clearSession();
             } catch (err) {
               logger.error({ err, userId: this.userId }, 'Failed to clear user session credentials');
+            }
+          } else if (isBadSession) {
+            this.badSessionAttempts++;
+            if (this.badSessionAttempts >= 3) {
+              logger.warn(
+                { userId: this.userId, statusCode, attempts: this.badSessionAttempts },
+                'Repeated badSession detected; clearing corrupted user session credentials...'
+              );
+              this.badSessionAttempts = 0;
+              try {
+                this.clearSession();
+              } catch (err) {
+                logger.error({ err, userId: this.userId }, 'Failed to clear user session credentials');
+              }
+            } else if (shouldReconnect && this.hasCredentials()) {
+              logger.warn(
+                { userId: this.userId, statusCode, attempt: this.badSessionAttempts },
+                'Transient badSession detected; retrying reconnect before clearing credentials...'
+              );
+              this.scheduleReconnect();
             }
           } else if (shouldReconnect && (isRestartRequired || this.hasCredentials())) {
             // Pada restartRequired (515) setelah pairing/scan QR, reconnect segera dalam 500ms
@@ -274,6 +350,7 @@ class WhatsAppSessionInstance {
             this.reconnectTimer = undefined;
           }
           this.reconnectAttempts = 0;
+          this.badSessionAttempts = 0;
           this.state.qrCode = null;
           this.state.qrCodeDataUrl = null;
           this.state.pairingCode = null;
@@ -313,7 +390,9 @@ class WhatsAppSessionInstance {
         if (type !== 'notify') return;
 
         for (const msg of messages) {
-          if (!msg.key.fromMe) {
+          if (msg.key.fromMe) {
+            this.handleDeviceOutboundMessage(msg);
+          } else {
             this.handleIncomingMessage(msg);
           }
         }
@@ -334,6 +413,11 @@ class WhatsAppSessionInstance {
       });
     } catch (error: any) {
       this.setStatus('disconnected');
+      this.state.lastDisconnect = {
+        statusCode: null,
+        message: error?.message || 'Error during WhatsApp initialization',
+        at: new Date().toISOString(),
+      };
       logger.error({ userId: this.userId, error: error.message }, 'Error during user WhatsApp initialization');
       if (this.hasCredentials()) {
         this.scheduleReconnect();
@@ -458,6 +542,35 @@ class WhatsAppSessionInstance {
     await this.init();
   }
 
+  public async shutdown(): Promise<void> {
+    this.isSuppressingReconnect = true;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = undefined;
+    }
+
+    // Tunggu penulisan creds.json yang sedang berjalan selesai sebelum menutup socket
+    try {
+      await Promise.race([
+        this.pendingSaveCreds,
+        new Promise((resolve) => setTimeout(resolve, 3000)),
+      ]);
+    } catch {
+      // ignore
+    }
+
+    const socket = this.sock;
+    this.sock = null;
+    if (socket) {
+      try {
+        socket.end(undefined);
+      } catch (err) {
+        logger.debug({ err, userId: this.userId }, 'Error closing WhatsApp socket during shutdown');
+      }
+    }
+    this.setStatus('disconnected');
+  }
+
   public async logout(): Promise<void> {
     this.isLoggingOut = true;
     if (this.reconnectTimer) {
@@ -506,6 +619,63 @@ class WhatsAppSessionInstance {
       fs.rmSync(this.sessionDir, { recursive: true, force: true });
       logger.info({ userId: this.userId }, 'User WhatsApp session credentials cleared.');
     }
+  }
+
+  private trackApiSentMessageId(waMessageId?: string | null): void {
+    if (!waMessageId) return;
+    const now = Date.now();
+    this.recentApiSentIds.set(waMessageId, now);
+
+    // Bersihkan entri lama (> 5 menit) agar Map tetap kecil
+    if (this.recentApiSentIds.size > 200) {
+      const cutoff = now - 5 * 60 * 1000;
+      for (const [id, ts] of this.recentApiSentIds) {
+        if (ts < cutoff) {
+          this.recentApiSentIds.delete(id);
+        }
+      }
+    }
+  }
+
+  private isRecentlySentViaApi(waMessageId?: string | null): boolean {
+    if (!waMessageId) return false;
+    const ts = this.recentApiSentIds.get(waMessageId);
+    if (!ts) return false;
+    if (Date.now() - ts > 5 * 60 * 1000) {
+      this.recentApiSentIds.delete(waMessageId);
+      return false;
+    }
+    return true;
+  }
+
+  private handleDeviceOutboundMessage(msg: WAMessage): void {
+    const recipient = msg.key.remoteJid;
+    if (!recipient || recipient === 'status@broadcast') return;
+
+    const waMessageId = msg.key.id ?? null;
+    if (this.isRecentlySentViaApi(waMessageId)) {
+      return;
+    }
+
+    const details = extractMessageDetails(msg.message);
+    if (!details) return;
+
+    logger.info(
+      { userId: this.userId, recipient, messageType: details.type, waMessageId },
+      'Outbound message from phone/WA Web captured'
+    );
+
+    void saveDeviceOutboundMessage({
+      userId: this.userId,
+      waMessageId,
+      remoteJid: recipient,
+      pushName: msg.pushName || null,
+      isGroup: recipient.endsWith('@g.us'),
+      type: details.type,
+      content: details.text || null,
+      filename: details.filename,
+      timestampMs: extractMessageTimestampMs(msg.messageTimestamp),
+    });
   }
 
   private handleIncomingMessage(msg: WAMessage): void {
@@ -589,7 +759,9 @@ class WhatsAppSessionInstance {
       }
     }
 
-    return await this.sock.sendMessage(jid, content);
+    const sentResult = await this.sock.sendMessage(jid, content);
+    this.trackApiSentMessageId(sentResult?.key?.id);
+    return sentResult;
   }
 }
 
@@ -765,6 +937,17 @@ class WhatsAppSessionManager {
   public async logout(userId: string): Promise<void> {
     const session = this.getOrCreateSession(userId);
     await session.logout();
+  }
+
+  public async shutdownAll(): Promise<void> {
+    const tasks: Promise<void>[] = [];
+    for (const session of this.sessions.values()) {
+      tasks.push(session.shutdown());
+    }
+    if (tasks.length > 0) {
+      logger.info({ count: tasks.length }, 'Gracefully closing active WhatsApp sessions...');
+      await Promise.allSettled(tasks);
+    }
   }
 
   public async sendRawMessage(

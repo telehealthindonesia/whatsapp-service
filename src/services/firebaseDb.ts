@@ -6,6 +6,7 @@ import { config } from '../config/env.js';
 import { logger } from '../utils/logger.js';
 
 export type StoredMessageDirection = 'outbound' | 'inbound';
+export type StoredMessageSource = 'api' | 'device';
 export type StoredMessageStatus =
   | 'queued'
   | 'processing'
@@ -22,6 +23,7 @@ export interface StoredMessageRecord {
   waMessageId: string | null;
   jobId: string | null;
   direction: StoredMessageDirection;
+  source?: StoredMessageSource | null;
   phone: string;
   remoteJid: string;
   pushName?: string | null;
@@ -143,6 +145,7 @@ export async function createOutboundMessage(input: {
       waMessageId: null,
       jobId: input.jobId ?? null,
       direction: 'outbound',
+      source: 'api',
       phone: extractPhone(input.remoteJid),
       remoteJid: input.remoteJid,
       type: input.type,
@@ -281,6 +284,75 @@ export async function updateMessageAckStatus(
     });
   } catch (error) {
     logger.error({ error: error instanceof Error ? error.message : error, waMessageId }, 'Firebase updateMessageAckStatus failed');
+  }
+}
+
+export async function saveDeviceOutboundMessage(input: {
+  userId?: string | null;
+  waMessageId?: string | null;
+  remoteJid: string;
+  pushName?: string | null;
+  isGroup?: boolean;
+  type: string;
+  content?: string | null;
+  filename?: string | null;
+  timestampMs?: number | null;
+}): Promise<string | null> {
+  const database = getDb();
+  if (!database) return null;
+
+  try {
+    // Hindari duplikasi jika pesan sudah tercatat dari API (via waIdIndex)
+    if (input.waMessageId) {
+      const existingSnap = await database
+        .ref(`${WA_ID_INDEX_PATH}/${sanitizeRtdbKey(input.waMessageId)}`)
+        .get();
+      if (existingSnap.exists()) {
+        return null;
+      }
+    }
+
+    const now = Date.now();
+    const msgTime =
+      typeof input.timestampMs === 'number' && Number.isFinite(input.timestampMs) && input.timestampMs > 0
+        ? input.timestampMs
+        : now;
+
+    const ref = database.ref(MESSAGES_PATH).push();
+    const record: Omit<StoredMessageRecord, 'id'> = {
+      userId: input.userId ?? null,
+      waMessageId: input.waMessageId ?? null,
+      jobId: null,
+      direction: 'outbound',
+      source: 'device',
+      phone: extractPhone(input.remoteJid),
+      remoteJid: input.remoteJid,
+      pushName: input.pushName ?? null,
+      isGroup: Boolean(input.isGroup),
+      type: input.type,
+      content: input.content ?? null,
+      mediaUrl: null,
+      filename: input.filename ?? null,
+      status: 'sent',
+      errorMessage: null,
+      createdAt: msgTime,
+      sentAt: msgTime,
+      updatedAt: now,
+    };
+
+    await ref.set(record);
+
+    if (input.waMessageId && ref.key) {
+      await database.ref(`${WA_ID_INDEX_PATH}/${sanitizeRtdbKey(input.waMessageId)}`).set(ref.key);
+    }
+
+    return ref.key;
+  } catch (error) {
+    logger.error(
+      { error: error instanceof Error ? error.message : error },
+      'Firebase saveDeviceOutboundMessage failed'
+    );
+    return null;
   }
 }
 
