@@ -342,6 +342,11 @@
               <p style="color: var(--text-muted); font-size: 13px;">Siap menerima instruksi pengiriman pesan melalui REST API.</p>
             </div>
           `;
+        } else if (data.pairingCode) {
+          updateQueueCardVisibility(false);
+          if (text) text.innerText = 'Menunggu Kode Pairing';
+          userInfo.innerText = '';
+          renderPairingCodeBox(data.pairingCode);
         } else if (data.status === 'qr_ready') {
           updateQueueCardVisibility(false);
           if (text) text.innerText = 'Menunggu Scan QR';
@@ -349,11 +354,32 @@
           fetchQrCode();
         } else {
           updateQueueCardVisibility(false);
-          if (text) text.innerText = 'Terputus / Menghubungkan...';
+          const lastErr = data.lastDisconnect;
+          const isNormalPairingRestart = data.status === 'connecting' && lastErr && lastErr.statusCode === 515;
+          if (text) {
+            text.innerText = isNormalPairingRestart
+              ? 'Menyelesaikan Pairing...'
+              : 'Terputus / Menghubungkan...';
+          }
           userInfo.innerText = '';
-          qrContainer.innerHTML = `
-            <p style="color: var(--text-muted); font-size: 14px;">Koneksi sedang disiapkan atau terputus.<br>Klik tombol <b>Refresh</b> atau <b>Restart</b>.</p>
-          `;
+          if (isNormalPairingRestart) {
+            qrContainer.innerHTML = `
+              <div style="text-align: center;">
+                <p style="color: var(--accent-green); font-size: 15px; font-weight: 600; margin-bottom: 6px;">Pairing diterima! Menyambungkan ulang sesi...</p>
+                <p style="color: var(--text-muted); font-size: 13px;">Mohon tunggu beberapa detik, jangan klik Restart atau Logout.</p>
+              </div>
+            `;
+          } else {
+            const errHtml = lastErr
+              ? `<p style="color: #fca5a5; font-size: 12px; margin-top: 10px; font-family: 'JetBrains Mono', monospace;">Putus terakhir: kode ${lastErr.statusCode ?? '-'} (${String(lastErr.message || '').replace(/</g, '&lt;')})</p>`
+              : '';
+            qrContainer.innerHTML = `
+              <div style="text-align: center;">
+                <p style="color: var(--text-muted); font-size: 14px;">Koneksi sedang disiapkan atau terputus.<br>Klik tombol <b>Refresh</b> atau <b>Restart</b>.</p>
+                ${errHtml}
+              </div>
+            `;
+          }
         }
       } catch {
         updateQueueCardVisibility(false);
@@ -398,9 +424,47 @@
       }
     }
 
+    function renderPairingCodeBox(code) {
+      const qrContainer = document.getElementById('qrContainer');
+      const safeCode = String(code || '').replace(/[^A-Za-z0-9-]/g, '');
+      qrContainer.innerHTML = `
+        <div style="text-align: center; padding: 12px 8px;">
+          <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 10px;">
+            Masukkan kode pairing ini di WhatsApp HP Anda:
+          </p>
+          <div style="font-family: 'JetBrains Mono', monospace; font-size: 32px; font-weight: 700; letter-spacing: 4px; color: var(--accent-green); background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 12px; padding: 14px 20px; display: inline-block; margin-bottom: 12px;">
+            ${safeCode}
+          </div>
+          <div style="margin-bottom: 12px;">
+            <button type="button" onclick="copyPairingCode('${safeCode}')" style="padding: 7px 14px; font-size: 12px;">📋 Salin Kode</button>
+          </div>
+          <p style="color: var(--text-muted); font-size: 12px; line-height: 1.5; max-width: 340px; margin: 0 auto;">
+            Buka WhatsApp di ponsel &gt; <b>Perangkat Tertaut</b> &gt; <b>Tautkan Perangkat</b> &gt; pilih <b>Tautkan dengan nomor telepon saja</b>.
+          </p>
+        </div>
+      `;
+    }
+
+    function copyPairingCode(code) {
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(code).catch(() => {});
+      }
+    }
+
     async function promptPairingCode() {
-      const phone = prompt('Masukkan nomor WhatsApp (contoh: 6281234567890):');
+      const phone = prompt('Masukkan nomor WhatsApp (contoh: 6281234567890 atau 081234567890):');
       if (!phone) return;
+
+      const btn = document.getElementById('btnPairing');
+      const qrContainer = document.getElementById('qrContainer');
+      const originalText = btn ? btn.innerHTML : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.innerText = 'Meminta kode...';
+      }
+      if (qrContainer) {
+        qrContainer.innerHTML = '<p style="color: var(--text-muted); font-size: 14px;">Menyiapkan sesi bersih &amp; meminta kode pairing ke server WhatsApp...</p>';
+      }
 
       try {
         const res = await fetch('/api/session/pairing-code', {
@@ -410,13 +474,20 @@
           body: JSON.stringify({ phoneNumber: phone }),
         });
         const json = await res.json();
-        if (json.success) {
-          alert('Kode Pairing WhatsApp Anda: ' + json.data.pairingCode);
+        if (json.success && json.data?.pairingCode) {
+          renderPairingCodeBox(json.data.pairingCode);
         } else {
-          alert('Gagal: ' + json.message);
+          alert('Gagal: ' + (json.message || 'Tidak dapat membuat kode pairing.'));
+          checkStatus();
         }
       } catch {
         alert('Terjadi kesalahan saat meminta pairing code.');
+        checkStatus();
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = originalText;
+        }
       }
     }
 

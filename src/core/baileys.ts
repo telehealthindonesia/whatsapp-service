@@ -3,6 +3,7 @@ import {
   DisconnectReason,
   useMultiFileAuthState,
   fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
   makeCacheableSignalKeyStore,
   Browsers,
   type WASocket,
@@ -25,8 +26,10 @@ export interface WhatsAppSessionState {
   status: ConnectionState;
   qrCode: string | null;
   qrCodeDataUrl: string | null;
+  pairingCode: string | null;
   user: { id: string; name?: string } | null;
   lastConnectedAt: string | null;
+  lastDisconnect: { statusCode: number | null; message: string; at: string } | null;
 }
 
 type ConnectionListener = (userId: string, status: ConnectionState) => void;
@@ -44,6 +47,9 @@ class WhatsAppSessionInstance {
   private state: WhatsAppSessionState;
   private isInitializing = false;
   private isLoggingOut = false;
+  private isSuppressingReconnect = false;
+  private isPairingInProgress = false;
+  private pairingReadyResolvers: Array<{ resolve: () => void; reject: (err: Error) => void }> = [];
   private reconnectAttempts = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   private maxReconnectDelay = 30000;
@@ -57,9 +63,34 @@ class WhatsAppSessionInstance {
       status: 'disconnected',
       qrCode: null,
       qrCodeDataUrl: null,
+      pairingCode: null,
       user: null,
       lastConnectedAt: null,
+      lastDisconnect: null,
     };
+  }
+
+  private resolvePairingReady(): void {
+    const waiters = this.pairingReadyResolvers.splice(0);
+    for (const w of waiters) {
+      w.resolve();
+    }
+  }
+
+  private rejectPairingReady(err: Error): void {
+    const waiters = this.pairingReadyResolvers.splice(0);
+    for (const w of waiters) {
+      w.reject(err);
+    }
+  }
+
+  public isBusyOrScheduled(): boolean {
+    return (
+      this.isInitializing ||
+      this.isLoggingOut ||
+      this.isPairingInProgress ||
+      this.reconnectTimer !== undefined
+    );
   }
 
   private setStatus(status: ConnectionState): void {
@@ -103,25 +134,50 @@ class WhatsAppSessionInstance {
       }
 
       const { state, saveCreds } = await useMultiFileAuthState(this.sessionDir);
-      const { version, isLatest } = await fetchLatestBaileysVersion();
-      logger.info({ userId: this.userId, version, isLatest }, 'Initializing user WhatsApp session');
+      let version: [number, number, number] | undefined;
+      try {
+        const waWeb = await fetchLatestWaWebVersion({});
+        if (waWeb.isLatest && waWeb.version) {
+          version = waWeb.version;
+          logger.info({ userId: this.userId, version, source: 'wa-web' }, 'Initializing user WhatsApp session');
+        } else {
+          const latest = await fetchLatestBaileysVersion();
+          version = latest.version;
+          logger.info({ userId: this.userId, version, source: 'baileys-github', isLatest: latest.isLatest }, 'Initializing user WhatsApp session');
+        }
+      } catch (verErr: any) {
+        logger.warn({ userId: this.userId, error: verErr?.message }, 'Failed to fetch latest WA version, using Baileys default');
+      }
 
-      this.sock = makeWASocket({
-        version,
+      const socket = makeWASocket({
+        ...(version ? { version } : {}),
         auth: {
           creds: state.creds,
           keys: makeCacheableSignalKeyStore(state.keys, logger),
         },
         printQRInTerminal: false,
         logger,
-        browser: Browsers.macOS('Desktop'),
+        browser: Browsers.macOS('Chrome'),
         generateHighQualityLinkPreview: true,
         syncFullHistory: false,
+        connectTimeoutMs: 60000,
+        defaultQueryTimeoutMs: 60000,
       });
 
-      this.sock.ev.on('creds.update', saveCreds);
+      this.sock = socket;
+      let pendingSaveCreds: Promise<void> = Promise.resolve();
+      socket.ev.on('creds.update', () => {
+        pendingSaveCreds = pendingSaveCreds
+          .then(() => saveCreds())
+          .catch((err) => {
+            logger.error({ err, userId: this.userId }, 'Failed to save WhatsApp creds');
+          });
+      });
 
-      this.sock.ev.on('connection.update', async (update) => {
+      socket.ev.on('connection.update', async (update) => {
+        // Abaikan event dari socket lama yang sudah diganti
+        if (this.sock !== socket) return;
+
         const { connection, lastDisconnect, qr } = update;
 
         if (qr) {
@@ -132,6 +188,8 @@ class WhatsAppSessionInstance {
           } catch (err) {
             logger.error({ err, userId: this.userId }, 'Failed to generate QR data URL');
           }
+          // Handshake WebSocket + server WA sudah terbuka dan siap menerima requestPairingCode
+          this.resolvePairingReady();
           logger.info({ userId: this.userId }, 'QR Code generated for user session.');
 
           void sendWebhook(
@@ -145,36 +203,70 @@ class WhatsAppSessionInstance {
         }
 
         if (connection === 'close') {
-          const statusCode = (lastDisconnect?.error as Boom)?.output?.statusCode;
-          const shouldReconnect =
-            statusCode !== DisconnectReason.loggedOut && !this.isLoggingOut;
+          const boomErr = lastDisconnect?.error as Boom | undefined;
+          const statusCode = boomErr?.output?.statusCode;
+          const errorMessage = boomErr?.message || 'Unknown disconnect reason';
+          const isRestartRequired = statusCode === DisconnectReason.restartRequired;
+          const isLoggedOut = statusCode === DisconnectReason.loggedOut;
+          const isBadSession = statusCode === DisconnectReason.badSession;
 
-          this.setStatus('disconnected');
+          const shouldReconnect =
+            !isLoggedOut && !this.isLoggingOut && !this.isSuppressingReconnect;
+
+          // Pastikan creds.json selesai ditulis ke disk sebelum reconnect (wajib pada kode 515 setelah pairing)
+          await pendingSaveCreds;
+          if (isRestartRequired && shouldReconnect) {
+            try {
+              await saveCreds();
+            } catch (err) {
+              logger.error({ err, userId: this.userId }, 'Failed to flush creds on restartRequired (515)');
+            }
+          }
+
           this.state.user = null;
           this.state.qrCode = null;
           this.state.qrCodeDataUrl = null;
+          this.state.lastDisconnect = {
+            statusCode: typeof statusCode === 'number' ? statusCode : null,
+            message: errorMessage,
+            at: new Date().toISOString(),
+          };
+          if (!isRestartRequired) {
+            this.state.pairingCode = null;
+          }
           this.sock = null;
 
-          logger.warn({ userId: this.userId, statusCode, shouldReconnect }, 'User WhatsApp connection closed');
+          // Pada 515 (restartRequired) saat pairing, status tetap 'connecting' karena ini langkah normal WhatsApp
+          this.setStatus(isRestartRequired && shouldReconnect ? 'connecting' : 'disconnected');
+
+          this.rejectPairingReady(
+            new Error(`Koneksi WhatsApp terputus saat pairing (kode ${statusCode ?? 'unknown'}: ${errorMessage}).`)
+          );
+
+          logger.warn(
+            { userId: this.userId, statusCode, errorMessage, shouldReconnect, hasCreds: this.hasCredentials() },
+            'User WhatsApp connection closed'
+          );
 
           void sendWebhook(
             {
               event: 'connection.status',
               timestamp: Date.now(),
-              data: { userId: this.userId, status: 'disconnected', reason: statusCode },
+              data: { userId: this.userId, status: isRestartRequired && shouldReconnect ? 'connecting' : 'disconnected', reason: statusCode },
             },
             this.userId
           );
 
-          if (shouldReconnect && this.hasCredentials()) {
-            this.scheduleReconnect();
-          } else if (statusCode === DisconnectReason.loggedOut) {
-            logger.warn({ userId: this.userId }, 'User session logged out. Clearing credentials directory...');
+          if (isLoggedOut || isBadSession) {
+            logger.warn({ userId: this.userId, statusCode }, 'Clearing invalid/logged-out user session credentials...');
             try {
               this.clearSession();
             } catch (err) {
               logger.error({ err, userId: this.userId }, 'Failed to clear user session credentials');
             }
+          } else if (shouldReconnect && (isRestartRequired || this.hasCredentials())) {
+            // Pada restartRequired (515) setelah pairing/scan QR, reconnect segera dalam 500ms
+            this.scheduleReconnect(isRestartRequired ? 500 : undefined);
           }
         } else if (connection === 'open') {
           if (this.reconnectTimer) {
@@ -184,9 +276,11 @@ class WhatsAppSessionInstance {
           this.reconnectAttempts = 0;
           this.state.qrCode = null;
           this.state.qrCodeDataUrl = null;
+          this.state.pairingCode = null;
+          this.state.lastDisconnect = null;
           this.state.lastConnectedAt = new Date().toISOString();
 
-          const user = this.sock?.user;
+          const user = socket.user;
           this.state.user = user ? { id: user.id, name: user.name } : null;
           this.setStatus('connected');
 
@@ -203,10 +297,11 @@ class WhatsAppSessionInstance {
         }
       });
 
-      if (pairingNumber && !this.sock.authState.creds.registered) {
+      if (pairingNumber && !socket.authState.creds.registered) {
         setTimeout(async () => {
           try {
-            const code = await this.sock?.requestPairingCode(pairingNumber);
+            const code = await socket.requestPairingCode(pairingNumber);
+            this.state.pairingCode = code;
             logger.info({ userId: this.userId, pairingNumber, code }, 'Pairing code generated');
           } catch (err: any) {
             logger.error({ userId: this.userId, error: err.message }, 'Failed to request pairing code');
@@ -214,7 +309,7 @@ class WhatsAppSessionInstance {
         }, 3000);
       }
 
-      this.sock.ev.on('messages.upsert', async ({ messages, type }) => {
+      socket.ev.on('messages.upsert', async ({ messages, type }) => {
         if (type !== 'notify') return;
 
         for (const msg of messages) {
@@ -224,7 +319,7 @@ class WhatsAppSessionInstance {
         }
       });
 
-      this.sock.ev.on('messages.update', async (messageUpdates) => {
+      socket.ev.on('messages.update', async (messageUpdates) => {
         for (const update of messageUpdates) {
           void updateMessageAckStatus(update.key?.id, update.update?.status);
           void sendWebhook(
@@ -248,13 +343,14 @@ class WhatsAppSessionInstance {
     }
   }
 
-  private scheduleReconnect(): void {
-    if (this.reconnectTimer || this.isLoggingOut) {
+  private scheduleReconnect(overrideDelayMs?: number): void {
+    if (this.reconnectTimer || this.isLoggingOut || this.isSuppressingReconnect) {
       return;
     }
 
     this.reconnectAttempts++;
-    const delay = Math.min(this.reconnectAttempts * 2000, this.maxReconnectDelay);
+    const delay =
+      overrideDelayMs ?? Math.min(this.reconnectAttempts * 2000, this.maxReconnectDelay);
     logger.info({ userId: this.userId, attempt: this.reconnectAttempts, delay }, 'Scheduling user WhatsApp reconnect...');
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = undefined;
@@ -262,25 +358,85 @@ class WhatsAppSessionInstance {
     }, delay);
   }
 
+  private waitForPairingReady(timeoutMs = 20000): Promise<void> {
+    if (this.sock && this.state.status === 'qr_ready') {
+      return Promise.resolve();
+    }
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        const idx = this.pairingReadyResolvers.indexOf(entry);
+        if (idx >= 0) this.pairingReadyResolvers.splice(idx, 1);
+        reject(new Error('Timeout menunggu koneksi server WhatsApp siap untuk pairing. Silakan coba lagi.'));
+      }, timeoutMs);
+
+      const entry = {
+        resolve: () => {
+          clearTimeout(timer);
+          resolve();
+        },
+        reject: (err: Error) => {
+          clearTimeout(timer);
+          reject(err);
+        },
+      };
+      this.pairingReadyResolvers.push(entry);
+    });
+  }
+
   public async requestPairingCode(phoneNumber: string): Promise<string> {
     if (this.state.status === 'connected') {
       throw new Error('WhatsApp Anda sudah terhubung.');
     }
 
-    if (!this.sock) {
-      await this.init();
-      // Tunggu singkat agar socket siap menerima requestPairingCode
-      const deadline = Date.now() + 5000;
-      while (!this.sock && Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 200));
+    if (this.isPairingInProgress) {
+      throw new Error('Permintaan kode pairing sedang diproses. Mohon tunggu sebentar.');
+    }
+
+    this.isPairingInProgress = true;
+    try {
+      // Hentikan timer reconnect & socket lama, lalu bersihkan creds belum-terdaftar yang mungkin basi/korup
+      if (this.reconnectTimer) {
+        clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = undefined;
       }
-    }
 
-    if (!this.sock) {
-      throw new Error('Socket WhatsApp belum siap. Silakan coba beberapa detik lagi.');
-    }
+      this.isSuppressingReconnect = true;
+      if (this.sock) {
+        try {
+          this.sock.end(undefined);
+        } catch {
+          // ignore
+        }
+        this.sock = null;
+      }
+      this.isInitializing = false;
+      this.setStatus('disconnected');
+      this.state.qrCode = null;
+      this.state.qrCodeDataUrl = null;
+      this.state.pairingCode = null;
+      this.clearSession();
+      this.isSuppressingReconnect = false;
 
-    return await this.sock.requestPairingCode(phoneNumber);
+      // Buat socket baru dengan sesi 100% bersih dan tunggu sampai handshake (qr_ready) benar-benar siap
+      const readyPromise = this.waitForPairingReady(20000);
+      await this.init();
+      await readyPromise;
+
+      const activeSocket = this.getSocket();
+      if (!activeSocket) {
+        throw new Error('Socket WhatsApp belum siap. Silakan coba lagi.');
+      }
+
+      const rawCode = await activeSocket.requestPairingCode(phoneNumber);
+      const formatted =
+        rawCode && rawCode.length === 8 ? `${rawCode.slice(0, 4)}-${rawCode.slice(4)}` : rawCode;
+      this.state.pairingCode = formatted;
+      logger.info({ userId: this.userId, phoneNumber }, 'WhatsApp pairing code generated successfully');
+      return formatted;
+    } finally {
+      this.isSuppressingReconnect = false;
+      this.isPairingInProgress = false;
+    }
   }
 
   public async restart(): Promise<void> {
@@ -335,6 +491,7 @@ class WhatsAppSessionInstance {
     this.setStatus('disconnected');
     this.state.qrCode = null;
     this.state.qrCodeDataUrl = null;
+    this.state.pairingCode = null;
     this.state.user = null;
     try {
       this.clearSession();
@@ -529,7 +686,7 @@ class WhatsAppSessionManager {
 
   public async ensureInitialized(userId: string): Promise<WhatsAppSessionInstance> {
     const session = this.getOrCreateSession(userId);
-    if (session.getState().status === 'disconnected') {
+    if (session.getState().status === 'disconnected' && !session.isBusyOrScheduled()) {
       void session.init();
     }
     return session;

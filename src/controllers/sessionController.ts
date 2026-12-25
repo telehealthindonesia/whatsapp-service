@@ -20,6 +20,8 @@ export class SessionController {
           user: state.user,
           lastConnectedAt: state.lastConnectedAt,
           hasQrCode: state.qrCode !== null,
+          pairingCode: state.pairingCode,
+          lastDisconnect: state.lastDisconnect,
         },
       });
     } catch (error) {
