@@ -4,14 +4,14 @@ import path from 'path';
 dotenv.config();
 
 export const config = {
-  port: parseInt(process.env.PORT || '3000', 10),
+  port: parseInt(process.env.PORT || '3500', 10),
   nodeEnv: process.env.NODE_ENV || 'development',
   apiKey: process.env.API_KEY || 'secret_api_key_whatsapp_tsi',
   sessionDir: path.resolve(process.env.SESSION_DIR || './sessions'),
   
   redis: {
     host: process.env.REDIS_HOST || '127.0.0.1',
-    port: parseInt(process.env.REDIS_PORT || '6379', 10),
+    port: parseInt(process.env.REDIS_PORT || '6500', 10),
     password: process.env.REDIS_PASSWORD || undefined,
     db: parseInt(process.env.REDIS_DB || '0', 10),
   },

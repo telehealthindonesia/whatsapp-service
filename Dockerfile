@@ -26,6 +26,6 @@ COPY src/public ./dist/public
 # Direktori sesi dan upload
 RUN mkdir -p /app/sessions /app/uploads
 
-EXPOSE 3000
+EXPOSE 3500
 
 CMD ["node", "dist/server.js"]

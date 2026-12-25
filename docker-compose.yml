@@ -6,14 +6,14 @@ services:
     container_name: whatsapp-service-app
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "3500:3500"
     environment:
-      - PORT=3000
+      - PORT=3500
       - NODE_ENV=production
       - API_KEY=${API_KEY:-secret_api_key_whatsapp_tsi}
       - SESSION_DIR=/app/sessions
       - REDIS_HOST=redis
-      - REDIS_PORT=6379
+      - REDIS_PORT=6500
       - REDIS_PASSWORD=${REDIS_PASSWORD:-}
       - REDIS_DB=${REDIS_DB:-0}
       - WEBHOOK_URL=${WEBHOOK_URL:-http://host.docker.internal:8000/api/whatsapp/webhook}
@@ -34,10 +34,10 @@ services:
     container_name: whatsapp-redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "6500:6500"
     volumes:
       - redis_data:/data
-    command: redis-server --appendonly yes
+    command: redis-server --port 6500 --appendonly yes
 
 volumes:
   redis_data:

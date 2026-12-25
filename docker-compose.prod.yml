@@ -1,15 +1,19 @@
 services:
   app:
-    image: ${ECR_REGISTRY}/${ECR_REPOSITORY}:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: whatsapp-service:latest
     container_name: whatsapp-service-app
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "3500:3500"
     env_file:
       - .env
     environment:
+      - PORT=3500
       - REDIS_HOST=redis
-      - REDIS_PORT=6379
+      - REDIS_PORT=6500
       - SESSION_DIR=/app/sessions
     volumes:
       - ./sessions:/app/sessions
@@ -24,10 +28,10 @@ services:
     container_name: whatsapp-redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "6500:6500"
     volumes:
       - redis_data:/data
-    command: redis-server --appendonly yes
+    command: redis-server --port 6500 --appendonly yes
 
 volumes:
   redis_data:

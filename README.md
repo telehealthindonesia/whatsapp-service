@@ -21,7 +21,7 @@ Microservice WhatsApp berbasis **`@whiskeysockets/baileys`** dengan antrean pesa
 - **Webhook Notifikasi**:
   - Meneruskan pesan masuk (*inbound*) dan status pengiriman pesan (*ack status*) langsung ke sistem backend Anda (misal Laravel TSI).
 - **Live Dashboard**:
-  - Antarmuka visual glassmorphic modern di `http://localhost:3000` untuk memantau status, scan QR, memonitor antrean, dan menguji pengiriman pesan.
+  - Antarmuka visual glassmorphic modern di `http://localhost:3500` untuk memantau status, scan QR, memonitor antrean, dan menguji pengiriman pesan.
 
 ---
 
@@ -40,12 +40,12 @@ docker compose up -d redis
 ### 3. Konfigurasi `.env`
 Sesuaikan file `.env` jika diperlukan:
 ```env
-PORT=3000
+PORT=3500
 API_KEY=secret_api_key_whatsapp_tsi
 SESSION_DIR=./sessions
 
 REDIS_HOST=127.0.0.1
-REDIS_PORT=6379
+REDIS_PORT=6500
 
 WEBHOOK_URL=http://localhost:8000/api/whatsapp/webhook
 WEBHOOK_SECRET=secret_webhook_key
@@ -63,7 +63,7 @@ npm run build
 npm start
 ```
 
-Buka browser Anda di `http://localhost:3000` untuk mengakses Dashboard.
+Buka browser Anda di `http://localhost:3500` untuk mengakses Dashboard.
 
 ---
 
