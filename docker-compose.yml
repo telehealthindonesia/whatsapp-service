@@ -16,6 +16,8 @@ services:
       - DASHBOARD_USERNAME=${DASHBOARD_USERNAME:-admin}
       - DASHBOARD_PASSWORD=${DASHBOARD_PASSWORD:-admin123}
       - DASHBOARD_COOKIE_SECURE=${DASHBOARD_COOKIE_SECURE:-false}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_AUTO_REGISTER=${GOOGLE_AUTO_REGISTER:-false}
       - SESSION_DIR=/app/sessions
       - REDIS_HOST=redis
       - REDIS_PORT=6500
@@ -26,6 +28,10 @@ services:
       - MIN_MESSAGE_DELAY_MS=${MIN_MESSAGE_DELAY_MS:-2000}
       - MAX_MESSAGE_DELAY_MS=${MAX_MESSAGE_DELAY_MS:-4000}
       - ENABLE_TYPING_SIMULATION=${ENABLE_TYPING_SIMULATION:-true}
+      - API_KEY_RATE_LIMIT_MAX=${API_KEY_RATE_LIMIT_MAX:-60}
+      - API_KEY_RATE_LIMIT_WINDOW_SEC=${API_KEY_RATE_LIMIT_WINDOW_SEC:-60}
+      - CORS_ORIGINS=${CORS_ORIGINS:-}
+      - ALLOW_QUERY_API_KEY=${ALLOW_QUERY_API_KEY:-false}
       - FIREBASE_DATABASE_URL=${FIREBASE_DATABASE_URL:-}
       - FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID:-}
       - FIREBASE_CLIENT_EMAIL=${FIREBASE_CLIENT_EMAIL:-}
@@ -47,9 +53,16 @@ services:
       - "127.0.0.1:6500:6500"
     networks:
       - tsi-network
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
     volumes:
       - redis_data:/data
-    command: redis-server --port 6500 --appendonly yes
+    command: >
+      sh -c 'if [ -n "$$REDIS_PASSWORD" ]; then
+        exec redis-server --port 6500 --appendonly yes --requirepass "$$REDIS_PASSWORD";
+      else
+        exec redis-server --port 6500 --appendonly yes;
+      fi'
 
 volumes:
   redis_data:

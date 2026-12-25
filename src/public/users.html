@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Manajemen User - TSI WhatsApp Gateway</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/layout.css">
+  <style>
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 18px;
+      padding: 24px;
+      backdrop-filter: blur(16px);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .card-header h2 { font-size: 17px; font-weight: 600; }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+
+    @media (max-width: 900px) {
+      .form-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    @media (max-width: 640px) {
+      .form-grid { grid-template-columns: 1fr; }
+    }
+
+    label {
+      display: block;
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 11px 13px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(10, 15, 29, 0.85);
+      color: var(--text-main);
+      font-size: 14px;
+    }
+
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--accent-green);
+    }
+
+    button {
+      padding: 10px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--card-border);
+      background: linear-gradient(135deg, #1f2937, #111827);
+      color: var(--text-main);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    button:hover:not(:disabled) {
+      border-color: rgba(255, 255, 255, 0.25);
+      transform: translateY(-1px);
+    }
+
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    button.primary {
+      background: linear-gradient(135deg, #25d366, #128c7e);
+      border: 0;
+      color: #fff;
+      font-weight: 600;
+    }
+
+    button.danger {
+      background: linear-gradient(135deg, #ef4444, #991b1b);
+      border: 0;
+      color: #fff;
+    }
+
+    .form-actions {
+      margin-top: 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .status-msg { font-size: 13px; min-height: 20px; }
+    .status-msg.error { color: #fca5a5; }
+    .status-msg.success { color: #6ee7b7; }
+
+    .table-wrap { overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 12px 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      vertical-align: middle;
+    }
+
+    th {
+      color: var(--text-muted);
+      font-weight: 500;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .user-cell {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      object-fit: cover;
+      background: rgba(16, 185, 129, 0.2);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 600;
+      font-size: 13px;
+      color: #6ee7b7;
+      flex-shrink: 0;
+    }
+
+    .mono { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+    .muted { color: var(--text-muted); font-size: 12px; }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+
+    .badge-active { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .badge-pending { background: rgba(59, 130, 246, 0.18); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.35); }
+    .badge-suspend { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .badge-admin { background: rgba(168, 85, 247, 0.2); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.35); }
+    .badge-operator { background: rgba(14, 165, 233, 0.18); color: #7dd3fc; border: 1px solid rgba(14, 165, 233, 0.35); }
+    .badge-viewer { background: rgba(156, 163, 175, 0.18); color: #d1d5db; border: 1px solid rgba(156, 163, 175, 0.35); }
+    .badge-google { background: rgba(234, 67, 53, 0.15); color: #fca5a5; border: 1px solid rgba(234, 67, 53, 0.3); }
+
+    .row-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .row-actions button {
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.7);
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      width: min(100%, 520px);
+      background: #131c31;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 16px;
+      padding: 24px;
+    }
+
+    .modal h3 { margin-bottom: 16px; font-size: 17px; }
+    .modal .field { margin-bottom: 14px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+  </style>
+</head>
+<body class="app-body">
+  <div class="app-shell">
+    <aside class="app-sidebar" id="appSidebar"></aside>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="app-main">
+      <header class="app-topbar" id="appTopbar"></header>
+
+      <main class="app-content">
+        <section class="card">
+      <div class="card-header">
+        <h2>Tambah User Baru</h2>
+      </div>
+      <form id="createForm">
+        <div class="form-grid">
+          <div>
+            <label for="name">Nama Lengkap *</label>
+            <input id="name" type="text" placeholder="Contoh: Budi Santoso" maxlength="120" required>
+          </div>
+          <div>
+            <label for="email">Email Google *</label>
+            <input id="email" type="email" placeholder="budi@gmail.com" maxlength="180" required>
+          </div>
+          <div>
+            <label for="role">Role *</label>
+            <select id="role">
+              <option value="operator">operator</option>
+              <option value="admin">admin</option>
+              <option value="viewer">viewer</option>
+            </select>
+          </div>
+          <div>
+            <label for="status">Status *</label>
+            <select id="status">
+              <option value="active">active</option>
+              <option value="pending">pending</option>
+              <option value="suspend">suspend</option>
+            </select>
+          </div>
+          <div>
+            <label for="username">Username Lokal (opsional)</label>
+            <input id="username" type="text" placeholder="Kosongkan jika hanya Google Login" minlength="3" maxlength="64">
+          </div>
+          <div>
+            <label for="password">Password Lokal (opsional)</label>
+            <input id="password" type="password" placeholder="Min. 6 karakter (opsional)" minlength="6" autocomplete="new-password">
+          </div>
+        </div>
+        <div class="form-actions">
+          <button id="createBtn" type="submit" class="primary">+ Tambah User</button>
+          <span id="formMessage" class="status-msg"></span>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Daftar User</h2>
+        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+          <select id="filterRole" style="width: auto; min-width: 130px;">
+            <option value="">Semua Role</option>
+            <option value="admin">admin</option>
+            <option value="operator">operator</option>
+            <option value="viewer">viewer</option>
+          </select>
+          <select id="filterStatus" style="width: auto; min-width: 130px;">
+            <option value="">Semua Status</option>
+            <option value="active">active</option>
+            <option value="pending">pending</option>
+            <option value="suspend">suspend</option>
+          </select>
+          <button id="refreshBtn" type="button">Segarkan</button>
+        </div>
+      </div>
+
+      <div id="listMessage" class="status-msg" style="margin-bottom: 10px;"></div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Email &amp; Metode Login</th>
+              <th>Role</th>
+              <th>Status</th>
+              <th>Login Terakhir</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="usersTableBody">
+            <tr><td colspan="6" class="muted">Memuat data user...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal Edit User -->
+  <div id="editModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>Edit User</h3>
+      <form id="editForm">
+        <input type="hidden" id="editId">
+        <div class="field">
+          <label for="editName">Nama Lengkap *</label>
+          <input id="editName" type="text" maxlength="120" required>
+        </div>
+        <div class="field">
+          <label for="editEmail">Email Google *</label>
+          <input id="editEmail" type="email" maxlength="180" required>
+        </div>
+        <div class="field">
+          <label for="editRole">Role *</label>
+          <select id="editRole">
+            <option value="admin">admin</option>
+            <option value="operator">operator</option>
+            <option value="viewer">viewer</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="editStatus">Status *</label>
+          <select id="editStatus">
+            <option value="active">active</option>
+            <option value="pending">pending</option>
+            <option value="suspend">suspend</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="editUsername">Username Lokal (opsional)</label>
+          <input id="editUsername" type="text" maxlength="64">
+        </div>
+        <div class="field">
+          <label for="editPassword">Password Baru (kosongkan jika tidak diubah)</label>
+          <input id="editPassword" type="password" minlength="6" autocomplete="new-password">
+        </div>
+        <div id="editMessage" class="status-msg"></div>
+        <div class="modal-actions">
+          <button id="cancelEditBtn" type="button">Batal</button>
+          <button id="saveEditBtn" type="submit" class="primary">Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/assets/layout.js"></script>
+  <script>
+    let cachedUsers = [];
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatDate(isoString) {
+      if (!isoString) return 'Belum pernah login';
+      const d = new Date(isoString);
+      if (Number.isNaN(d.getTime())) return isoString;
+      return d.toLocaleString('id-ID', {
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    }
+
+    function getInitials(name) {
+      return String(name || 'U')
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((p) => p[0]?.toUpperCase() || '')
+        .join('') || 'U';
+    }
+
+    function setMsg(el, text, type = '') {
+      el.textContent = text;
+      el.className = `status-msg ${type}`.trim();
+    }
+
+    async function apiFetch(url, options = {}) {
+      const response = await fetch(url, {
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+        ...options,
+      });
+
+      if (response.status === 401) {
+        window.location.replace('/login');
+        throw new Error('Sesi dashboard berakhir. Silakan login kembali.');
+      }
+
+      const body = await response.json();
+      if (!response.ok || body.success !== true) {
+        const detail = Array.isArray(body.errors) && body.errors.length > 0
+          ? body.errors.map((e) => `${e.field}: ${e.message}`).join('; ')
+          : body.message;
+        throw new Error(detail || 'Permintaan gagal.');
+      }
+      return body;
+    }
+
+    function renderUsers(users) {
+      const tbody = document.getElementById('usersTableBody');
+      if (!users.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="muted">Belum ada user di database.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = users.map((u) => {
+        const avatarHtml = u.avatar_url
+          ? `<img class="avatar" src="${escapeHtml(u.avatar_url)}" alt="" referrerpolicy="no-referrer">`
+          : `<div class="avatar">${escapeHtml(getInitials(u.name))}</div>`;
+
+        const authTags = [];
+        if (u.google_linked) {
+          authTags.push('<span class="badge badge-google">Google Linked</span>');
+        } else {
+          authTags.push('<span class="muted">Siap Google Login</span>');
+        }
+        if (u.has_password) {
+          authTags.push(`<span class="muted">Lokal (${escapeHtml(u.username || u.email)})</span>`);
+        }
+
+        const approveBtn = u.status === 'pending'
+          ? `<button type="button" class="primary" onclick="handleApprove('${escapeHtml(u.id)}')">Aktifkan</button>`
+          : '';
+
+        return `
+          <tr>
+            <td>
+              <div class="user-cell">
+                ${avatarHtml}
+                <div>
+                  <div style="font-weight: 600;">${escapeHtml(u.name)}</div>
+                  <div class="mono muted">${escapeHtml(u.id)}</div>
+                </div>
+              </div>
+            </td>
+            <td>
+              <div class="mono">${escapeHtml(u.email)}</div>
+              <div style="margin-top: 4px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
+                ${authTags.join(' ')}
+              </div>
+            </td>
+            <td><span class="badge badge-${escapeHtml(u.role)}">${escapeHtml(u.role)}</span></td>
+            <td><span class="badge badge-${escapeHtml(u.status)}">${escapeHtml(u.status)}</span></td>
+            <td class="muted">${formatDate(u.last_login_at)}</td>
+            <td>
+              <div class="row-actions">
+                ${approveBtn}
+                <button type="button" onclick="openEditModal('${escapeHtml(u.id)}')">Edit</button>
+                <button type="button" class="danger" onclick="handleDelete('${escapeHtml(u.id)}')">Hapus</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function loadUsers() {
+      const listMsg = document.getElementById('listMessage');
+      const role = document.getElementById('filterRole').value;
+      const status = document.getElementById('filterStatus').value;
+      const params = new URLSearchParams();
+      if (role) params.set('role', role);
+      if (status) params.set('status', status);
+      const query = params.toString() ? `?${params.toString()}` : '';
+      setMsg(listMsg, '');
+
+      try {
+        const res = await apiFetch(`/api/users${query}`);
+        cachedUsers = res.data || [];
+        renderUsers(cachedUsers);
+      } catch (error) {
+        setMsg(listMsg, error.message, 'error');
+        document.getElementById('usersTableBody').innerHTML =
+          '<tr><td colspan="6" class="muted">Gagal memuat daftar user.</td></tr>';
+      }
+    }
+
+    document.getElementById('createForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('createBtn');
+      const formMsg = document.getElementById('formMessage');
+      btn.disabled = true;
+      setMsg(formMsg, 'Menyimpan user...');
+
+      try {
+        const payload = {
+          name: document.getElementById('name').value.trim(),
+          email: document.getElementById('email').value.trim(),
+          role: document.getElementById('role').value,
+          status: document.getElementById('status').value,
+          username: document.getElementById('username').value.trim() || null,
+          password: document.getElementById('password').value || undefined,
+        };
+
+        await apiFetch('/api/users', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+
+        document.getElementById('createForm').reset();
+        setMsg(formMsg, 'User berhasil ditambahkan.', 'success');
+        await loadUsers();
+      } catch (error) {
+        setMsg(formMsg, error.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    window.openEditModal = function (id) {
+      const u = cachedUsers.find((item) => item.id === id);
+      if (!u) return;
+      document.getElementById('editId').value = u.id;
+      document.getElementById('editName').value = u.name;
+      document.getElementById('editEmail').value = u.email;
+      document.getElementById('editRole').value = u.role;
+      document.getElementById('editStatus').value = u.status;
+      document.getElementById('editUsername').value = u.username || '';
+      document.getElementById('editPassword').value = '';
+      setMsg(document.getElementById('editMessage'), '');
+      document.getElementById('editModal').classList.add('open');
+    };
+
+    document.getElementById('cancelEditBtn').addEventListener('click', () => {
+      document.getElementById('editModal').classList.remove('open');
+    });
+
+    document.getElementById('editForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const saveBtn = document.getElementById('saveEditBtn');
+      const editMsg = document.getElementById('editMessage');
+      const id = document.getElementById('editId').value;
+      saveBtn.disabled = true;
+      setMsg(editMsg, 'Menyimpan perubahan...');
+
+      try {
+        const passwordVal = document.getElementById('editPassword').value;
+        const payload = {
+          name: document.getElementById('editName').value.trim(),
+          email: document.getElementById('editEmail').value.trim(),
+          role: document.getElementById('editRole').value,
+          status: document.getElementById('editStatus').value,
+          username: document.getElementById('editUsername').value.trim() || null,
+          ...(passwordVal ? { password: passwordVal } : {}),
+        };
+
+        await apiFetch(`/api/users/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        });
+
+        document.getElementById('editModal').classList.remove('open');
+        await loadUsers();
+      } catch (error) {
+        setMsg(editMsg, error.message, 'error');
+      } finally {
+        saveBtn.disabled = false;
+      }
+    });
+
+    window.handleApprove = async function (id) {
+      const listMsg = document.getElementById('listMessage');
+      try {
+        await apiFetch(`/api/users/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'active' }),
+        });
+        setMsg(listMsg, 'User berhasil diaktifkan.', 'success');
+        await loadUsers();
+      } catch (error) {
+        setMsg(listMsg, error.message, 'error');
+      }
+    };
+
+    window.handleDelete = async function (id) {
+      const u = cachedUsers.find((item) => item.id === id);
+      const label = u ? `${u.name} (${u.email})` : id;
+      if (!confirm(`Hapus permanen user "${label}"?`)) return;
+
+      const listMsg = document.getElementById('listMessage');
+      try {
+        await apiFetch(`/api/users/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        setMsg(listMsg, 'User berhasil dihapus.', 'success');
+        await loadUsers();
+      } catch (error) {
+        setMsg(listMsg, error.message, 'error');
+      }
+    };
+
+    document.getElementById('filterRole').addEventListener('change', loadUsers);
+    document.getElementById('filterStatus').addEventListener('change', loadUsers);
+    document.getElementById('refreshBtn').addEventListener('click', loadUsers);
+
+    initAppLayout({
+      title: 'Manajemen User Dinamis',
+      subtitle: 'Kelola user di database untuk login Google OAuth maupun login lokal (role & status)',
+    }).then(() => loadUsers());
+  </script>
+</body>
+</html>

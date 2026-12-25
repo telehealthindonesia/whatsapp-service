@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Broadcast - TSI WhatsApp Gateway</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/layout.css">
+  <style>
+    .broadcast-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+      gap: 24px;
+      align-items: start;
+    }
+
+    @media (max-width: 1024px) {
+      .broadcast-layout { grid-template-columns: 1fr; }
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+
+    @media (max-width: 720px) {
+      .form-grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 18px;
+      padding: 24px;
+      backdrop-filter: blur(16px);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .card-header h2 { font-size: 17px; font-weight: 600; }
+
+    .field { margin-bottom: 14px; }
+
+    label {
+      display: block;
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    input[type="text"],
+    input[type="search"],
+    input[type="datetime-local"],
+    select,
+    textarea {
+      width: 100%;
+      padding: 11px 13px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(10, 15, 29, 0.85);
+      color: var(--text-main);
+      font-size: 14px;
+    }
+
+    textarea {
+      resize: vertical;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent-green);
+    }
+
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--card-border);
+      background: linear-gradient(135deg, #1f2937, #111827);
+      color: var(--text-main);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    button:hover:not(:disabled) {
+      border-color: rgba(255, 255, 255, 0.25);
+      transform: translateY(-1px);
+    }
+
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    button.primary {
+      background: linear-gradient(135deg, #25d366, #128c7e);
+      border: 0;
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .actions-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+    }
+
+    .status-msg { font-size: 13px; min-height: 20px; margin-top: 10px; }
+    .status-msg.error { color: #fca5a5; }
+    .status-msg.success { color: #6ee7b7; }
+
+    .mono { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+    .muted { color: var(--text-muted); font-size: 12px; }
+
+    .count-badge {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      background: rgba(16, 185, 129, 0.18);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+
+    .var-chips {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+
+    .var-chip {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-family: 'JetBrains Mono', monospace;
+      background: rgba(59, 130, 246, 0.14);
+      color: #93c5fd;
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      cursor: pointer;
+    }
+
+    .var-chip:hover {
+      background: rgba(59, 130, 246, 0.25);
+      transform: none;
+    }
+
+    .recipient-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+
+    .recipient-controls input[type="search"] {
+      flex: 1;
+      min-width: 180px;
+      padding: 9px 12px;
+      font-size: 13px;
+    }
+
+    .select-all-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      border-radius: 10px;
+      background: rgba(10, 15, 29, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .select-all-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      margin: 0;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-main);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .recipient-checkbox,
+    #selectAllCheckbox {
+      width: 16px;
+      height: 16px;
+      accent-color: #25d366;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .recipient-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 460px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .recipient-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      margin: 0;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(10, 15, 29, 0.55);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .recipient-item:hover {
+      border-color: rgba(255, 255, 255, 0.2);
+      background: rgba(15, 23, 42, 0.8);
+    }
+
+    .recipient-item.selected {
+      border-color: rgba(16, 185, 129, 0.45);
+      background: rgba(16, 185, 129, 0.09);
+    }
+
+    .recipient-info {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .recipient-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-main);
+      word-break: break-word;
+    }
+
+    .recipient-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 2px;
+    }
+
+    .tag-pill {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      background: rgba(59, 130, 246, 0.18);
+      color: #93c5fd;
+      border: 1px solid rgba(59, 130, 246, 0.35);
+    }
+
+    .recipient-empty {
+      padding: 24px 12px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body class="app-body">
+  <div class="app-shell">
+    <aside class="app-sidebar" id="appSidebar"></aside>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="app-main">
+      <header class="app-topbar" id="appTopbar"></header>
+
+      <main class="app-content">
+        <div class="broadcast-layout">
+          <!-- Card Kiri: Form Broadcast -->
+          <section class="card">
+            <div class="card-header">
+              <h2>Broadcast Pesan (Template &amp; Jadwal)</h2>
+              <span class="muted">Variabel: <span class="mono">{{name}}</span>, <span class="mono">{{phone}}</span>, <span class="mono">{{email}}</span></span>
+            </div>
+
+            <form id="broadcastForm">
+              <div class="form-grid">
+                <div>
+                  <label for="broadcastTarget">Filter Tag Contact</label>
+                  <select id="broadcastTarget">
+                    <option value="__ALL__">Semua Contact Saya</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="broadcastSchedule">Jadwal Kirim (opsional — kosongkan untuk kirim langsung)</label>
+                  <input id="broadcastSchedule" type="datetime-local">
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="broadcastTemplate">Isi Pesan Template *</label>
+                <textarea id="broadcastTemplate" rows="6" placeholder="Halo {{name}}, ini pengingat informasi terbaru untuk nomor {{phone}}." required></textarea>
+                <div class="var-chips">
+                  <span class="muted">Sisipkan variabel:</span>
+                  <button type="button" class="var-chip" data-var="{{name}}">{{name}}</button>
+                  <button type="button" class="var-chip" data-var="{{phone}}">{{phone}}</button>
+                  <button type="button" class="var-chip" data-var="{{email}}">{{email}}</button>
+                </div>
+              </div>
+
+              <div class="actions-row">
+                <button id="broadcastBtn" type="submit" class="primary">Kirim Broadcast (0 penerima)</button>
+              </div>
+              <div id="broadcastMessage" class="status-msg"></div>
+            </form>
+          </section>
+
+          <!-- Card Kanan: List Contact Penerima -->
+          <section class="card">
+            <div class="card-header">
+              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <h2>Daftar Penerima</h2>
+                <span id="selectedCountBadge" class="count-badge">0 / 0 dipilih</span>
+              </div>
+              <button id="refreshTargetsBtn" type="button">Segarkan</button>
+            </div>
+
+            <div class="recipient-controls">
+              <input id="recipientSearch" type="search" placeholder="Cari nama, nomor, atau email...">
+            </div>
+
+            <div class="select-all-bar">
+              <label class="select-all-label" for="selectAllCheckbox">
+                <input id="selectAllCheckbox" type="checkbox">
+                <span>Pilih Semua</span>
+              </label>
+              <span id="visibleCountLabel" class="muted">0 contact ditampilkan</span>
+            </div>
+
+            <div id="recipientList" class="recipient-list">
+              <div class="recipient-empty">Memuat daftar contact...</div>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="/assets/layout.js"></script>
+  <script>
+    let allContacts = [];
+    const selectedContactIds = new Set();
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function setMsg(el, text, type = '') {
+      el.textContent = text;
+      el.className = `status-msg ${type}`.trim();
+    }
+
+    async function apiFetch(url, options = {}) {
+      const response = await fetch(url, {
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+        ...options,
+      });
+
+      if (response.status === 401) {
+        window.location.replace('/login');
+        throw new Error('Sesi dashboard berakhir. Silakan login kembali.');
+      }
+
+      const body = await response.json();
+      if (!response.ok || body.success !== true) {
+        const detail = Array.isArray(body.errors) && body.errors.length > 0
+          ? body.errors.map((e) => `${e.field}: ${e.message}`).join('; ')
+          : body.message;
+        throw new Error(detail || 'Permintaan gagal.');
+      }
+      return body;
+    }
+
+    function getContactsByTag() {
+      const selectedTag = document.getElementById('broadcastTarget').value;
+      if (!selectedTag || selectedTag === '__ALL__') {
+        return allContacts;
+      }
+      return allContacts.filter((c) => Array.isArray(c.tags) && c.tags.includes(selectedTag));
+    }
+
+    function getVisibleContacts() {
+      const search = document.getElementById('recipientSearch').value.trim().toLowerCase();
+      const byTag = getContactsByTag();
+      if (!search) return byTag;
+      return byTag.filter((c) => {
+        const name = String(c.name || '').toLowerCase();
+        const phone = String(c.phone || '').toLowerCase();
+        const email = String(c.email || '').toLowerCase();
+        return name.includes(search) || phone.includes(search) || email.includes(search);
+      });
+    }
+
+    function updateSelectionSummary() {
+      const byTag = getContactsByTag();
+      const visible = getVisibleContacts();
+      const totalSelected = selectedContactIds.size;
+
+      document.getElementById('selectedCountBadge').textContent = `${totalSelected} / ${byTag.length} dipilih`;
+      document.getElementById('visibleCountLabel').textContent = `${visible.length} contact ditampilkan`;
+      document.getElementById('broadcastBtn').textContent = `Kirim Broadcast (${totalSelected} penerima)`;
+
+      const selectAllEl = document.getElementById('selectAllCheckbox');
+      if (visible.length === 0) {
+        selectAllEl.checked = false;
+        selectAllEl.indeterminate = false;
+      } else {
+        const visibleSelectedCount = visible.filter((c) => selectedContactIds.has(c.id)).length;
+        selectAllEl.checked = visibleSelectedCount === visible.length;
+        selectAllEl.indeterminate = visibleSelectedCount > 0 && visibleSelectedCount < visible.length;
+      }
+    }
+
+    function renderRecipients() {
+      const listEl = document.getElementById('recipientList');
+      const visible = getVisibleContacts();
+
+      if (!allContacts.length) {
+        listEl.innerHTML = '<div class="recipient-empty">Belum ada contact. Tambahkan contact terlebih dahulu di halaman Contacts.</div>';
+        updateSelectionSummary();
+        return;
+      }
+
+      if (!visible.length) {
+        listEl.innerHTML = '<div class="recipient-empty">Tidak ada contact yang cocok dengan filter/pencarian.</div>';
+        updateSelectionSummary();
+        return;
+      }
+
+      listEl.innerHTML = visible.map((c) => {
+        const checked = selectedContactIds.has(c.id);
+        const tagsHtml = Array.isArray(c.tags) && c.tags.length > 0
+          ? c.tags.map((t) => `<span class="tag-pill">${escapeHtml(t)}</span>`).join('')
+          : '';
+        const emailHtml = c.email ? `<span class="muted">${escapeHtml(c.email)}</span>` : '';
+
+        return `
+          <label class="recipient-item ${checked ? 'selected' : ''}">
+            <input type="checkbox" class="recipient-checkbox" data-id="${escapeHtml(c.id)}" ${checked ? 'checked' : ''}>
+            <div class="recipient-info">
+              <div class="recipient-name">${escapeHtml(c.name)}</div>
+              <div class="recipient-meta">
+                <span class="mono">${escapeHtml(c.phone)}</span>
+                ${emailHtml}
+              </div>
+              ${tagsHtml ? `<div class="recipient-meta" style="margin-top: 4px;">${tagsHtml}</div>` : ''}
+            </div>
+          </label>
+        `;
+      }).join('');
+
+      updateSelectionSummary();
+    }
+
+    async function loadTargets() {
+      try {
+        const [tagsRes, contactsRes] = await Promise.all([
+          apiFetch('/api/contacts/tags'),
+          apiFetch('/api/contacts'),
+        ]);
+        const tags = tagsRes.data || [];
+        allContacts = Array.isArray(contactsRes.data) ? contactsRes.data : [];
+
+        // Hapus ID terpilih yang sudah tidak ada di daftar contact
+        const validIds = new Set(allContacts.map((c) => c.id));
+        for (const id of [...selectedContactIds]) {
+          if (!validIds.has(id)) selectedContactIds.delete(id);
+        }
+
+        const broadcastTarget = document.getElementById('broadcastTarget');
+        const currentTarget = broadcastTarget.value;
+        broadcastTarget.innerHTML =
+          `<option value="__ALL__">Semua Contact Saya (${allContacts.length} contact)</option>` +
+          tags
+            .map(
+              (t) =>
+                `<option value="${escapeHtml(t.tag)}">Tag: ${escapeHtml(t.tag)} (${t.count} contact)</option>`
+            )
+            .join('');
+        if (currentTarget && [...broadcastTarget.options].some((o) => o.value === currentTarget)) {
+          broadcastTarget.value = currentTarget;
+        }
+
+        renderRecipients();
+      } catch (error) {
+        document.getElementById('recipientList').innerHTML =
+          `<div class="recipient-empty">Gagal memuat daftar contact: ${escapeHtml(error.message)}</div>`;
+      }
+    }
+
+    document.getElementById('recipientList').addEventListener('change', (e) => {
+      const checkbox = e.target.closest('.recipient-checkbox');
+      if (!checkbox) return;
+      const id = checkbox.getAttribute('data-id');
+      if (!id) return;
+
+      if (checkbox.checked) {
+        selectedContactIds.add(id);
+      } else {
+        selectedContactIds.delete(id);
+      }
+      const itemEl = checkbox.closest('.recipient-item');
+      if (itemEl) itemEl.classList.toggle('selected', checkbox.checked);
+      updateSelectionSummary();
+    });
+
+    document.getElementById('selectAllCheckbox').addEventListener('change', (e) => {
+      const checked = e.target.checked;
+      const visible = getVisibleContacts();
+      for (const c of visible) {
+        if (checked) {
+          selectedContactIds.add(c.id);
+        } else {
+          selectedContactIds.delete(c.id);
+        }
+      }
+      renderRecipients();
+    });
+
+    document.getElementById('broadcastTarget').addEventListener('change', () => {
+      // Pastikan pilihan hanya dari contact yang sesuai tag aktif agar penerima sesuai daftar
+      const allowedIds = new Set(getContactsByTag().map((c) => c.id));
+      for (const id of [...selectedContactIds]) {
+        if (!allowedIds.has(id)) selectedContactIds.delete(id);
+      }
+      renderRecipients();
+    });
+
+    document.getElementById('recipientSearch').addEventListener('input', renderRecipients);
+
+    document.querySelectorAll('.var-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const textarea = document.getElementById('broadcastTemplate');
+        const token = chip.getAttribute('data-var') || '';
+        const start = textarea.selectionStart ?? textarea.value.length;
+        const end = textarea.selectionEnd ?? textarea.value.length;
+        textarea.value = textarea.value.slice(0, start) + token + textarea.value.slice(end);
+        textarea.focus();
+        const pos = start + token.length;
+        textarea.setSelectionRange(pos, pos);
+      });
+    });
+
+    document.getElementById('refreshTargetsBtn').addEventListener('click', loadTargets);
+
+    document.getElementById('broadcastForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('broadcastBtn');
+      const msg = document.getElementById('broadcastMessage');
+      const template = document.getElementById('broadcastTemplate').value.trim();
+      const scheduleVal = document.getElementById('broadcastSchedule').value;
+      const recipientIds = Array.from(selectedContactIds);
+
+      if (recipientIds.length === 0) {
+        setMsg(msg, 'Pilih minimal 1 contact penerima di daftar sebelah kanan (atau centang Pilih Semua).', 'error');
+        return;
+      }
+
+      if (!confirm(`Kirim broadcast ke ${recipientIds.length} contact yang dipilih menggunakan nomor WhatsApp Anda?`)) return;
+
+      btn.disabled = true;
+      setMsg(msg, 'Menjadwalkan broadcast...');
+      try {
+        const payload = {
+          template,
+          contactIds: recipientIds,
+          ...(scheduleVal ? { scheduledAt: new Date(scheduleVal).toISOString() } : {}),
+        };
+        const res = await apiFetch('/api/messages/broadcast', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        setMsg(msg, res.message, 'success');
+        document.getElementById('broadcastSchedule').value = '';
+      } catch (error) {
+        setMsg(msg, error.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    initAppLayout({
+      title: 'Broadcast Pesan',
+      subtitle: 'Kirim pesan massal dengan template variabel dan penjadwalan berdasarkan contact atau tag',
+    }).then((user) => {
+      if (user) {
+        const roleLabel = user.role === 'super_admin' ? 'Super Admin' : user.role;
+        const sub = document.getElementById('pageSubtitle');
+        if (sub) {
+          sub.textContent = `Kirim broadcast dari akun ${user.name} (${roleLabel}) — Template & Jadwal`;
+        }
+      }
+      loadTargets();
+    });
+  </script>
+</body>
+</html>

@@ -1,21 +1,28 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { config } from '../config/env.js';
 import {
   clearDashboardSession,
   createDashboardSession,
   getDashboardAccountInfo,
+  getDashboardSession,
   getDashboardSessionCookie,
-  hasDashboardSession,
-  requireDashboardSession,
+  requireSuperAdminSession,
   updateDashboardCredentials,
   verifyDashboardLogin,
+  verifyGoogleLogin,
 } from '../services/dashboardAuth.js';
+import { markUserOffline } from '../services/chatService.js';
 
 const router = Router();
 
 const loginSchema = z.object({
-  username: z.string().trim().min(1, 'Username wajib diisi'),
+  username: z.string().trim().min(1, 'Username atau email wajib diisi'),
   password: z.string().min(1, 'Password wajib diisi'),
+});
+
+const googleLoginSchema = z.object({
+  credential: z.string().trim().min(10, 'Google ID token tidak valid'),
 });
 
 const updateCredentialsSchema = z.object({
@@ -30,43 +37,67 @@ const updateCredentialsSchema = z.object({
     }),
 });
 
-router.get('/session', (req, res) => {
-  const authenticated = hasDashboardSession(req);
+router.get('/session', async (req, res) => {
+  const user = await getDashboardSession(req);
+  const authenticated = user !== null;
   res.json({
     success: true,
     authenticated,
-    ...(authenticated ? { username: getDashboardAccountInfo().username } : {}),
+    googleClientId: config.google.clientId || null,
+    ...(authenticated
+      ? {
+          username: user.username,
+          user,
+        }
+      : {}),
   });
 });
 
-router.post('/login', (req, res) => {
+router.post('/login', async (req, res) => {
   const { username, password } = loginSchema.parse(req.body);
-  verifyDashboardLogin(req, username, password);
+  const user = await verifyDashboardLogin(req, username, password);
 
-  const session = createDashboardSession();
+  const session = await createDashboardSession(user);
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader(
     'Set-Cookie',
     getDashboardSessionCookie(session.token, session.maxAgeSeconds)
   );
-  res.json({ success: true, message: 'Login berhasil.' });
+  res.json({ success: true, message: 'Login berhasil.', user });
 });
 
-router.post('/logout', (req, res) => {
-  clearDashboardSession(req);
+router.post('/google', async (req, res) => {
+  const { credential } = googleLoginSchema.parse(req.body);
+  const user = await verifyGoogleLogin(req, credential);
+
+  const session = await createDashboardSession(user);
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader(
+    'Set-Cookie',
+    getDashboardSessionCookie(session.token, session.maxAgeSeconds)
+  );
+  res.json({ success: true, message: 'Login dengan Google berhasil.', user });
+});
+
+router.post('/logout', async (req, res) => {
+  const user = await getDashboardSession(req);
+  if (user?.id) {
+    await markUserOffline(user.id);
+  }
+  await clearDashboardSession(req);
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Set-Cookie', getDashboardSessionCookie('', 0));
   res.json({ success: true, message: 'Dashboard logged out.' });
 });
 
-router.get('/config', requireDashboardSession, (_req, res) => {
+router.get('/config', requireSuperAdminSession, (_req, res) => {
   res.json({
     success: true,
     data: getDashboardAccountInfo(),
   });
 });
 
-router.put('/config', requireDashboardSession, (req, res) => {
+router.put('/config', requireSuperAdminSession, (req, res) => {
   const { currentPassword, username, newPassword } = updateCredentialsSchema.parse(req.body);
   const updated = updateDashboardCredentials(currentPassword, username, newPassword);
   res.json({

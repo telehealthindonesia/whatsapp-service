@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Contacts - TSI WhatsApp Gateway</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/layout.css">
+  <style>
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 18px;
+      padding: 24px;
+      backdrop-filter: blur(16px);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .card-header h2 { font-size: 17px; font-weight: 600; }
+
+    .field { margin-bottom: 14px; }
+
+    label {
+      display: block;
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 11px 13px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(10, 15, 29, 0.85);
+      color: var(--text-main);
+      font-size: 14px;
+    }
+
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--accent-green);
+    }
+
+    button, .btn-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--card-border);
+      background: linear-gradient(135deg, #1f2937, #111827);
+      color: var(--text-main);
+      font-size: 13px;
+      font-weight: 500;
+      text-decoration: none;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    button:hover:not(:disabled), .btn-link:hover {
+      border-color: rgba(255, 255, 255, 0.25);
+      transform: translateY(-1px);
+    }
+
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    button.primary {
+      background: linear-gradient(135deg, #25d366, #128c7e);
+      border: 0;
+      color: #fff;
+      font-weight: 600;
+    }
+
+    button.danger {
+      background: linear-gradient(135deg, #ef4444, #991b1b);
+      border: 0;
+      color: #fff;
+    }
+
+    .actions-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+    }
+
+    .status-msg { font-size: 13px; min-height: 20px; margin-top: 10px; }
+    .status-msg.error { color: #fca5a5; }
+    .status-msg.success { color: #6ee7b7; }
+
+    .import-result {
+      display: none;
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: rgba(10, 15, 29, 0.8);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 13px;
+    }
+    .import-result.visible { display: block; }
+    .import-errors {
+      margin-top: 8px;
+      max-height: 110px;
+      overflow-y: auto;
+      font-size: 12px;
+      color: #fca5a5;
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .table-wrap { overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 12px 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      vertical-align: middle;
+    }
+
+    th {
+      color: var(--text-muted);
+      font-weight: 500;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .mono { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+    .muted { color: var(--text-muted); font-size: 12px; }
+
+    .count-badge {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      background: rgba(16, 185, 129, 0.18);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+
+    .tag-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      margin: 2px 4px 2px 0;
+      border-radius: 999px;
+      font-size: 11px;
+      background: rgba(59, 130, 246, 0.18);
+      color: #93c5fd;
+      border: 1px solid rgba(59, 130, 246, 0.35);
+    }
+
+    .row-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .row-actions button {
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.7);
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      width: min(100%, 500px);
+      max-height: calc(100vh - 40px);
+      overflow-y: auto;
+      background: #131c31;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 16px;
+      padding: 24px;
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .modal-header h3 { margin-bottom: 0; }
+    .modal h3 { margin-bottom: 16px; font-size: 17px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+  </style>
+</head>
+<body class="app-body">
+  <div class="app-shell">
+    <aside class="app-sidebar" id="appSidebar"></aside>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="app-main">
+      <header class="app-topbar" id="appTopbar"></header>
+
+      <main class="app-content">
+    <section class="card">
+      <div class="card-header">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <h2>Daftar Contact</h2>
+          <span id="contactCount" class="count-badge">0 contact</span>
+        </div>
+        <div class="toolbar">
+          <select id="tagFilter" style="width: auto; min-width: 150px;">
+            <option value="">Semua Tag</option>
+          </select>
+          <input id="searchInput" type="search" placeholder="Cari nama, nomor, atau email..." style="width: 220px;">
+          <button id="openImportModalBtn" type="button">Import CSV</button>
+          <button id="exportBtn" type="button">Export CSV</button>
+          <button id="refreshBtn" type="button">Segarkan</button>
+          <button id="openCreateModalBtn" type="button" class="primary">+ Tambah Contact</button>
+        </div>
+      </div>
+
+      <div id="listMessage" class="status-msg" style="margin-top: 0; margin-bottom: 10px;"></div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Nama</th>
+              <th>Nomor WhatsApp</th>
+              <th>Email</th>
+              <th>Tags / Grup</th>
+              <th>Diperbarui</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="contactsTableBody">
+            <tr><td colspan="6" class="muted">Memuat daftar contact...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal Tambah Contact -->
+  <div id="createModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>Tambah Contact</h3>
+      <form id="createForm">
+        <div class="field">
+          <label for="name">Nama *</label>
+          <input id="name" type="text" placeholder="Contoh: Budi Santoso" maxlength="120" required>
+        </div>
+        <div class="field">
+          <label for="phone">Nomor WhatsApp *</label>
+          <input id="phone" type="text" placeholder="Contoh: 081234567890 atau 6281234567890" maxlength="32" required>
+        </div>
+        <div class="field">
+          <label for="email">Email (opsional)</label>
+          <input id="email" type="email" placeholder="budi@example.com" maxlength="180">
+        </div>
+        <div class="field">
+          <label for="tags">Tags / Grup (pisahkan dengan koma, opsional)</label>
+          <input id="tags" type="text" placeholder="Contoh: vip, customer, jakarta">
+        </div>
+        <div id="createMessage" class="status-msg"></div>
+        <div class="modal-actions">
+          <button id="cancelCreateBtn" type="button">Batal</button>
+          <button id="createBtn" type="submit" class="primary">+ Simpan Contact</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Import Contact via CSV -->
+  <div id="importModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Import Contact via CSV</h3>
+        <a href="/api/contacts/template" class="btn-link" style="padding: 6px 12px; font-size: 12px;">Download Template CSV</a>
+      </div>
+      <form id="importForm">
+        <div class="field">
+          <label for="csvFile">File CSV (kolom: name, phone, email) *</label>
+          <input id="csvFile" type="file" accept=".csv,text/csv" required>
+        </div>
+        <div class="field">
+          <label for="duplicateMode">Jika nomor WhatsApp sudah ada</label>
+          <select id="duplicateMode">
+            <option value="update">Perbarui nama &amp; email (update)</option>
+            <option value="skip">Lewati baris duplikat (skip)</option>
+          </select>
+        </div>
+        <div id="importMessage" class="status-msg"></div>
+        <div id="importResult" class="import-result"></div>
+        <div class="modal-actions">
+          <button id="cancelImportBtn" type="button">Tutup</button>
+          <button id="importBtn" type="submit" class="primary">Upload &amp; Import CSV</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Edit Contact -->
+  <div id="editModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>Edit Contact</h3>
+      <form id="editForm">
+        <input type="hidden" id="editId">
+        <div class="field">
+          <label for="editName">Nama *</label>
+          <input id="editName" type="text" maxlength="120" required>
+        </div>
+        <div class="field">
+          <label for="editPhone">Nomor WhatsApp *</label>
+          <input id="editPhone" type="text" maxlength="32" required>
+        </div>
+        <div class="field">
+          <label for="editEmail">Email (kosongkan jika tidak ada)</label>
+          <input id="editEmail" type="email" maxlength="180">
+        </div>
+        <div class="field">
+          <label for="editTags">Tags / Grup (pisahkan dengan koma)</label>
+          <input id="editTags" type="text" placeholder="vip, customer">
+        </div>
+        <div id="editMessage" class="status-msg"></div>
+        <div class="modal-actions">
+          <button id="cancelEditBtn" type="button">Batal</button>
+          <button id="saveEditBtn" type="submit" class="primary">Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/assets/layout.js"></script>
+  <script>
+    let cachedContacts = [];
+    let searchTimer = null;
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatDate(isoString) {
+      if (!isoString) return '-';
+      const d = new Date(isoString);
+      if (Number.isNaN(d.getTime())) return isoString;
+      return d.toLocaleString('id-ID', {
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    }
+
+    function setMsg(el, text, type = '') {
+      el.textContent = text;
+      el.className = `status-msg ${type}`.trim();
+    }
+
+    async function apiFetch(url, options = {}) {
+      const headers = options.body instanceof FormData
+        ? { ...(options.headers || {}) }
+        : { 'Content-Type': 'application/json', ...(options.headers || {}) };
+
+      const response = await fetch(url, {
+        credentials: 'same-origin',
+        ...options,
+        headers,
+      });
+
+      if (response.status === 401) {
+        window.location.replace('/login');
+        throw new Error('Sesi dashboard berakhir. Silakan login kembali.');
+      }
+
+      const body = await response.json();
+      if (!response.ok || body.success !== true) {
+        const detail = Array.isArray(body.errors) && body.errors.length > 0
+          ? body.errors.map((e) => `${e.field}: ${e.message}`).join('; ')
+          : body.message;
+        throw new Error(detail || 'Permintaan gagal.');
+      }
+      return body;
+    }
+
+    async function loadSessionInfo() {
+      try {
+        const res = await apiFetch('/api/auth/session');
+        const user = res.user;
+        if (user) {
+          const isAdmin = user.role === 'super_admin' || user.role === 'admin';
+          const isSuperAdmin = user.role === 'super_admin';
+          const roleLabel = isSuperAdmin ? 'Super Admin' : user.role;
+          document.getElementById('pageSubtitle').textContent =
+            `Daftar contact milik ${user.name} (${roleLabel}) — CRUD & Import CSV`;
+
+          if (!isAdmin) {
+            document.getElementById('navMonitoring').style.display = 'none';
+            document.getElementById('navUsers').style.display = 'none';
+          }
+          if (!isSuperAdmin) document.getElementById('navSettings').style.display = 'none';
+        }
+      } catch {}
+    }
+
+    function renderContacts(contacts) {
+      const tbody = document.getElementById('contactsTableBody');
+      document.getElementById('contactCount').textContent = `${contacts.length} contact`;
+
+      if (!contacts.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="muted">Belum ada contact.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = contacts.map((c) => {
+        const tagsHtml = Array.isArray(c.tags) && c.tags.length > 0
+          ? c.tags.map((t) => `<span class="tag-pill">${escapeHtml(t)}</span>`).join('')
+          : '<span class="muted">-</span>';
+
+        return `
+          <tr>
+            <td>
+              <div style="font-weight: 600;">${escapeHtml(c.name)}</div>
+              <div class="mono muted">${escapeHtml(c.id)}</div>
+            </td>
+            <td class="mono">${escapeHtml(c.phone)}</td>
+            <td>${c.email ? escapeHtml(c.email) : '<span class="muted">-</span>'}</td>
+            <td>${tagsHtml}</td>
+            <td class="muted">${formatDate(c.updated_at)}</td>
+            <td>
+              <div class="row-actions">
+                <button type="button" onclick="openEditModal('${escapeHtml(c.id)}')">Edit</button>
+                <button type="button" class="danger" onclick="handleDelete('${escapeHtml(c.id)}')">Hapus</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function loadTags() {
+      try {
+        const res = await apiFetch('/api/contacts/tags');
+        const tags = res.data || [];
+
+        const tagFilter = document.getElementById('tagFilter');
+        const currentFilter = tagFilter.value;
+        tagFilter.innerHTML = '<option value="">Semua Tag</option>' +
+          tags.map((t) => `<option value="${escapeHtml(t.tag)}">${escapeHtml(t.tag)} (${t.count})</option>`).join('');
+        tagFilter.value = currentFilter;
+      } catch {}
+    }
+
+    async function loadContacts() {
+      const listMsg = document.getElementById('listMessage');
+      const search = document.getElementById('searchInput').value.trim();
+      const tag = document.getElementById('tagFilter').value;
+      const params = new URLSearchParams();
+      if (search) params.set('search', search);
+      if (tag) params.set('tag', tag);
+      const query = params.toString() ? `?${params.toString()}` : '';
+      setMsg(listMsg, '');
+
+      try {
+        const res = await apiFetch(`/api/contacts${query}`);
+        cachedContacts = res.data || [];
+        renderContacts(cachedContacts);
+      } catch (error) {
+        setMsg(listMsg, error.message, 'error');
+        document.getElementById('contactsTableBody').innerHTML =
+          '<tr><td colspan="6" class="muted">Gagal memuat daftar contact.</td></tr>';
+      }
+    }
+
+    function openCreateModal() {
+      document.getElementById('createForm').reset();
+      setMsg(document.getElementById('createMessage'), '');
+      document.getElementById('createModal').classList.add('open');
+      document.getElementById('name').focus();
+    }
+
+    function closeCreateModal() {
+      document.getElementById('createModal').classList.remove('open');
+    }
+
+    function openImportModal() {
+      document.getElementById('importForm').reset();
+      setMsg(document.getElementById('importMessage'), '');
+      const resultBox = document.getElementById('importResult');
+      resultBox.classList.remove('visible');
+      resultBox.innerHTML = '';
+      document.getElementById('importModal').classList.add('open');
+    }
+
+    function closeImportModal() {
+      document.getElementById('importModal').classList.remove('open');
+    }
+
+    document.getElementById('openCreateModalBtn').addEventListener('click', openCreateModal);
+    document.getElementById('cancelCreateBtn').addEventListener('click', closeCreateModal);
+    document.getElementById('createModal').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeCreateModal();
+    });
+
+    document.getElementById('openImportModalBtn').addEventListener('click', openImportModal);
+    document.getElementById('cancelImportBtn').addEventListener('click', closeImportModal);
+    document.getElementById('importModal').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeImportModal();
+    });
+
+    document.getElementById('createForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('createBtn');
+      const msg = document.getElementById('createMessage');
+      btn.disabled = true;
+      setMsg(msg, 'Menyimpan contact...');
+
+      try {
+        await apiFetch('/api/contacts', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: document.getElementById('name').value.trim(),
+            phone: document.getElementById('phone').value.trim(),
+            email: document.getElementById('email').value.trim() || null,
+            tags: document.getElementById('tags').value.trim() || null,
+          }),
+        });
+        document.getElementById('createForm').reset();
+        closeCreateModal();
+        await Promise.all([loadContacts(), loadTags()]);
+        setMsg(document.getElementById('listMessage'), 'Contact berhasil disimpan.', 'success');
+      } catch (error) {
+        setMsg(msg, error.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('importForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('importBtn');
+      const msg = document.getElementById('importMessage');
+      const resultBox = document.getElementById('importResult');
+      const fileInput = document.getElementById('csvFile');
+
+      if (!fileInput.files || !fileInput.files[0]) {
+        setMsg(msg, 'Pilih file CSV terlebih dahulu.', 'error');
+        return;
+      }
+
+      btn.disabled = true;
+      setMsg(msg, 'Mengimpor file CSV...');
+      resultBox.classList.remove('visible');
+
+      try {
+        const formData = new FormData();
+        formData.append('file', fileInput.files[0]);
+        formData.append('mode', document.getElementById('duplicateMode').value);
+
+        const res = await apiFetch('/api/contacts/import', {
+          method: 'POST',
+          body: formData,
+        });
+
+        const s = res.data;
+        setMsg(msg, res.message, 'success');
+        let html = `
+          <div><strong>Total baris:</strong> ${s.totalRows} |
+          <span style="color:#6ee7b7">Dibuat: ${s.created}</span> |
+          <span style="color:#93c5fd">Diperbarui: ${s.updated}</span> |
+          <span style="color:#fcd34d">Dilewati: ${s.skipped}</span> |
+          <span style="color:#fca5a5">Gagal: ${s.errors.length}</span></div>
+        `;
+        if (s.errors.length > 0) {
+          html += '<div class="import-errors">' +
+            s.errors.map((err) => `Baris ${err.row}: ${escapeHtml(err.reason)}`).join('<br>') +
+            '</div>';
+        }
+        resultBox.innerHTML = html;
+        resultBox.classList.add('visible');
+        fileInput.value = '';
+        await Promise.all([loadContacts(), loadTags()]);
+      } catch (error) {
+        setMsg(msg, error.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    window.openEditModal = function (id) {
+      const c = cachedContacts.find((item) => item.id === id);
+      if (!c) return;
+      document.getElementById('editId').value = c.id;
+      document.getElementById('editName').value = c.name;
+      document.getElementById('editPhone').value = c.phone;
+      document.getElementById('editEmail').value = c.email || '';
+      document.getElementById('editTags').value = Array.isArray(c.tags) ? c.tags.join(', ') : '';
+      setMsg(document.getElementById('editMessage'), '');
+      document.getElementById('editModal').classList.add('open');
+    };
+
+    document.getElementById('cancelEditBtn').addEventListener('click', () => {
+      document.getElementById('editModal').classList.remove('open');
+    });
+
+    document.getElementById('editModal').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) {
+        document.getElementById('editModal').classList.remove('open');
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeCreateModal();
+        closeImportModal();
+        document.getElementById('editModal').classList.remove('open');
+      }
+    });
+
+    document.getElementById('editForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const saveBtn = document.getElementById('saveEditBtn');
+      const editMsg = document.getElementById('editMessage');
+      const id = document.getElementById('editId').value;
+      saveBtn.disabled = true;
+      setMsg(editMsg, 'Menyimpan perubahan...');
+
+      try {
+        await apiFetch(`/api/contacts/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            name: document.getElementById('editName').value.trim(),
+            phone: document.getElementById('editPhone').value.trim(),
+            email: document.getElementById('editEmail').value.trim() || null,
+            tags: document.getElementById('editTags').value.trim(),
+          }),
+        });
+        document.getElementById('editModal').classList.remove('open');
+        await Promise.all([loadContacts(), loadTags()]);
+      } catch (error) {
+        setMsg(editMsg, error.message, 'error');
+      } finally {
+        saveBtn.disabled = false;
+      }
+    });
+
+    window.handleDelete = async function (id) {
+      const c = cachedContacts.find((item) => item.id === id);
+      const label = c ? `${c.name} (${c.phone})` : id;
+      if (!confirm(`Hapus contact "${label}"?`)) return;
+
+      const listMsg = document.getElementById('listMessage');
+      try {
+        await apiFetch(`/api/contacts/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        setMsg(listMsg, 'Contact berhasil dihapus.', 'success');
+        await loadContacts();
+      } catch (error) {
+        setMsg(listMsg, error.message, 'error');
+      }
+    };
+
+    document.getElementById('exportBtn').addEventListener('click', () => {
+      if (!cachedContacts.length) {
+        alert('Belum ada contact untuk di-export.');
+        return;
+      }
+      const csvEscape = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const lines = [
+        'name,phone,email,tags',
+        ...cachedContacts.map((c) =>
+          [csvEscape(c.name), csvEscape(c.phone), csvEscape(c.email || ''), csvEscape((c.tags || []).join('|'))].join(',')
+        ),
+      ];
+      const blob = new Blob([lines.join('\n') + '\n'], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'contacts-export.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById('tagFilter').addEventListener('change', loadContacts);
+    document.getElementById('searchInput').addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(loadContacts, 250);
+    });
+
+    document.getElementById('refreshBtn').addEventListener('click', () => {
+      loadContacts();
+      loadTags();
+    });
+
+    initAppLayout({
+      title: 'Contacts',
+      subtitle: 'Kelola daftar contact, tag/grup, import dan export CSV',
+    }).then((user) => {
+      if (user) {
+        const roleLabel = user.role === 'super_admin' ? 'Super Admin' : user.role;
+        const sub = document.getElementById('pageSubtitle');
+        if (sub) sub.textContent = `Daftar contact milik ${user.name} (${roleLabel}) — CRUD, Import & Export CSV`;
+      }
+      loadContacts();
+      loadTags();
+    });
+  </script>
+</body>
+</html>

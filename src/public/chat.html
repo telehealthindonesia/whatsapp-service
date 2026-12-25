@@ -1,0 +1,2814 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Chat Internal Terenkripsi - TSI WhatsApp Gateway</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/layout.css">
+  <style>
+    .app-content {
+      padding-bottom: 20px;
+    }
+
+    .chat-layout {
+      display: grid;
+      grid-template-columns: 345px 1fr;
+      gap: 16px;
+      height: calc(100vh - 132px);
+      min-height: 540px;
+    }
+
+    .chat-panel {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 18px;
+      backdrop-filter: blur(16px);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    /* Contacts & Groups Panel */
+    .contacts-header {
+      padding: 16px;
+      border-bottom: 1px solid var(--card-border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .contacts-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .contacts-title-row h2 {
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .contacts-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .online-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(16, 185, 129, 0.14);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+
+    .new-group-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 10px;
+      border-radius: 9px;
+      border: 1px solid rgba(59, 130, 246, 0.4);
+      background: rgba(59, 130, 246, 0.16);
+      color: #93c5fd;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .new-group-btn:hover {
+      background: rgba(59, 130, 246, 0.28);
+      color: #dbeafe;
+    }
+
+    .online-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #10b981;
+      box-shadow: 0 0 8px rgba(16, 185, 129, 0.8);
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    .offline-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #64748b;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    .search-input, .modal-input, .modal-textarea {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(10, 15, 29, 0.85);
+      color: var(--text-main);
+      font-size: 13px;
+      outline: none;
+    }
+
+    .search-input:focus, .modal-input:focus, .modal-textarea:focus {
+      border-color: rgba(16, 185, 129, 0.55);
+    }
+
+    .filter-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+    }
+
+    .filter-tab {
+      padding: 6px 4px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(15, 23, 42, 0.55);
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-align: center;
+    }
+
+    .filter-tab:hover {
+      color: var(--text-main);
+      border-color: rgba(255, 255, 255, 0.18);
+    }
+
+    .filter-tab.active {
+      background: var(--accent-green-soft);
+      border-color: rgba(16, 185, 129, 0.35);
+      color: #6ee7b7;
+    }
+
+    .contacts-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .contact-item {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 10px 11px;
+      border-radius: 12px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      background: transparent;
+      text-align: left;
+      width: 100%;
+      color: var(--text-main);
+    }
+
+    .contact-item:hover {
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .contact-item.active {
+      background: rgba(16, 185, 129, 0.13);
+      border-color: rgba(16, 185, 129, 0.32);
+    }
+
+    .avatar-wrap {
+      position: relative;
+      width: 42px;
+      height: 42px;
+      flex-shrink: 0;
+    }
+
+    .avatar-circle {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      object-fit: cover;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.28), rgba(59, 130, 246, 0.25));
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: #e2e8f0;
+      font-weight: 600;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .avatar-circle.group-avatar {
+      background: linear-gradient(135deg, rgba(99, 102, 241, 0.42), rgba(59, 130, 246, 0.38));
+      border-color: rgba(129, 140, 248, 0.45);
+      color: #e0e7ff;
+    }
+
+    .avatar-status-dot {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: 2px solid #0e1628;
+      background: #64748b;
+    }
+
+    .avatar-status-dot.online {
+      background: #10b981;
+      box-shadow: 0 0 8px rgba(16, 185, 129, 0.85);
+    }
+
+    .contact-meta {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .contact-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .contact-name-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .contact-name {
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .group-pill {
+      font-size: 9px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(99, 102, 241, 0.22);
+      color: #c7d2fe;
+      border: 1px solid rgba(129, 140, 248, 0.35);
+      flex-shrink: 0;
+    }
+
+    .contact-time {
+      font-size: 11px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .contact-bottom {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 3px;
+    }
+
+    .contact-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .contact-sub.online-text {
+      color: #6ee7b7;
+    }
+
+    .contact-sub.typing-text {
+      color: #38bdf8;
+      font-style: italic;
+    }
+
+    .contact-badges {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .e2ee-mini {
+      font-size: 11px;
+      opacity: 0.85;
+    }
+
+    .unread-badge {
+      min-width: 20px;
+      height: 20px;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: #10b981;
+      color: #042f2e;
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .contacts-footer {
+      padding: 10px 14px;
+      border-top: 1px solid var(--card-border);
+      background: rgba(8, 12, 22, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .key-btn {
+      padding: 5px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      background: rgba(16, 185, 129, 0.12);
+      color: #6ee7b7;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .key-btn:hover {
+      background: rgba(16, 185, 129, 0.22);
+    }
+
+    /* Chat Thread Panel */
+    .chat-empty-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 32px;
+      color: var(--text-muted);
+      gap: 12px;
+    }
+
+    .chat-empty-icon {
+      width: 64px;
+      height: 64px;
+      border-radius: 18px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.28);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #34d399;
+      font-size: 28px;
+    }
+
+    .chat-empty-state h3 {
+      color: var(--text-main);
+      font-size: 18px;
+      font-weight: 600;
+    }
+
+    .chat-empty-state p {
+      max-width: 400px;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    .chat-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--card-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: rgba(10, 15, 29, 0.55);
+    }
+
+    .chat-header-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .chat-header-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .mobile-back-btn {
+      display: none;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--card-border);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-main);
+      cursor: pointer;
+      font-size: 13px;
+    }
+
+    .peer-title {
+      font-size: 15px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .role-tag {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.16);
+      color: #93c5fd;
+      border: 1px solid rgba(59, 130, 246, 0.3);
+    }
+
+    .role-tag.owner {
+      background: rgba(245, 158, 11, 0.18);
+      color: #fcd34d;
+      border-color: rgba(245, 158, 11, 0.38);
+    }
+
+    .role-tag.admin {
+      background: rgba(99, 102, 241, 0.2);
+      color: #c7d2fe;
+      border-color: rgba(129, 140, 248, 0.4);
+    }
+
+    .role-tag.member {
+      background: rgba(148, 163, 184, 0.14);
+      color: #cbd5e1;
+      border-color: rgba(148, 163, 184, 0.25);
+    }
+
+    .peer-status {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .peer-status.online {
+      color: #6ee7b7;
+    }
+
+    .peer-status.typing {
+      color: #38bdf8;
+    }
+
+    .enc-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      background: rgba(16, 185, 129, 0.12);
+      color: #6ee7b7;
+      transition: all 0.15s ease;
+      flex-shrink: 0;
+    }
+
+    .enc-badge.server {
+      border-color: rgba(245, 158, 11, 0.35);
+      background: rgba(245, 158, 11, 0.12);
+      color: #fcd34d;
+    }
+
+    .enc-badge.info-btn {
+      border-color: rgba(99, 102, 241, 0.4);
+      background: rgba(99, 102, 241, 0.16);
+      color: #c7d2fe;
+    }
+
+    .enc-badge:hover {
+      filter: brightness(1.12);
+    }
+
+    .chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background:
+        radial-gradient(circle at 80% 20%, rgba(16, 185, 129, 0.05), transparent 45%),
+        radial-gradient(circle at 15% 80%, rgba(59, 130, 246, 0.05), transparent 45%);
+    }
+
+    .e2ee-banner {
+      align-self: center;
+      max-width: 540px;
+      text-align: center;
+      padding: 9px 14px;
+      border-radius: 12px;
+      background: rgba(16, 185, 129, 0.09);
+      border: 1px solid rgba(16, 185, 129, 0.22);
+      color: #a7f3d0;
+      font-size: 12px;
+      line-height: 1.5;
+      margin-bottom: 6px;
+    }
+
+    .e2ee-banner.server {
+      background: rgba(245, 158, 11, 0.09);
+      border-color: rgba(245, 158, 11, 0.25);
+      color: #fde68a;
+    }
+
+    .date-divider {
+      align-self: center;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid var(--card-border);
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 500;
+      margin: 6px 0;
+    }
+
+    .system-msg {
+      align-self: center;
+      padding: 5px 13px;
+      border-radius: 999px;
+      background: rgba(99, 102, 241, 0.14);
+      border: 1px solid rgba(129, 140, 248, 0.25);
+      color: #c7d2fe;
+      font-size: 12px;
+      text-align: center;
+      max-width: 85%;
+    }
+
+    .msg-row {
+      display: flex;
+      flex-direction: column;
+      max-width: 74%;
+    }
+
+    .msg-row.mine {
+      align-self: flex-end;
+      align-items: flex-end;
+    }
+
+    .msg-row.theirs {
+      align-self: flex-start;
+      align-items: flex-start;
+    }
+
+    .msg-sender-name {
+      font-size: 11px;
+      font-weight: 600;
+      margin-bottom: 3px;
+      padding-left: 4px;
+    }
+
+    .msg-bubble {
+      padding: 10px 14px;
+      border-radius: 16px;
+      font-size: 14px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+      position: relative;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+    }
+
+    .msg-row.mine .msg-bubble {
+      background: linear-gradient(135deg, #065f46, #047857);
+      border: 1px solid rgba(52, 211, 153, 0.3);
+      border-bottom-right-radius: 4px;
+      color: #ecfdf5;
+    }
+
+    .msg-row.theirs .msg-bubble {
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-bottom-left-radius: 4px;
+      color: #f1f5f9;
+    }
+
+    .msg-bubble.decrypt-error {
+      font-style: italic;
+      opacity: 0.8;
+      font-size: 13px;
+    }
+
+    .msg-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 4px;
+      font-size: 11px;
+      color: var(--text-muted);
+      padding: 0 4px;
+    }
+
+    .msg-check {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: -2px;
+    }
+
+    .msg-check.read {
+      color: #38bdf8;
+    }
+
+    .msg-check.delivered {
+      color: #94a3b8;
+    }
+
+    .msg-check.sent {
+      color: #64748b;
+    }
+
+    .chat-composer {
+      padding: 14px 16px;
+      border-top: 1px solid var(--card-border);
+      background: rgba(10, 15, 29, 0.65);
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+    }
+
+    .chat-composer textarea {
+      flex: 1;
+      resize: none;
+      min-height: 44px;
+      max-height: 130px;
+      padding: 11px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(15, 23, 42, 0.9);
+      color: var(--text-main);
+      font-size: 14px;
+      line-height: 1.4;
+      outline: none;
+    }
+
+    .chat-composer textarea:focus {
+      border-color: rgba(16, 185, 129, 0.55);
+    }
+
+    .send-btn {
+      height: 44px;
+      padding: 0 18px;
+      border-radius: 12px;
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #022c22;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+      flex-shrink: 0;
+    }
+
+    .send-btn:hover:not(:disabled) {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    .send-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.74);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 120;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 540px;
+      max-height: 88vh;
+      overflow-y: auto;
+      background: #0f172a;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 18px;
+      padding: 22px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .modal-header h3 {
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .modal-close {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 20px;
+      cursor: pointer;
+    }
+
+    .code-box {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      background: rgba(2, 6, 23, 0.85);
+      border: 1px solid rgba(16, 185, 129, 0.28);
+      border-radius: 12px;
+      padding: 12px 14px;
+      color: #6ee7b7;
+      line-height: 1.7;
+      letter-spacing: 0.6px;
+      word-break: break-word;
+    }
+
+    .modal-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+      display: block;
+      font-weight: 500;
+    }
+
+    .modal-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: flex-end;
+      margin-top: 4px;
+    }
+
+    .btn-primary {
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #022c22;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      filter: brightness(1.08);
+    }
+
+    .btn-secondary {
+      padding: 8px 13px;
+      border-radius: 10px;
+      border: 1px solid var(--card-border);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-main);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .btn-danger {
+      padding: 8px 13px;
+      border-radius: 10px;
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      background: rgba(239, 68, 68, 0.14);
+      color: #fca5a5;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-xs {
+      padding: 4px 8px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--card-border);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-main);
+    }
+
+    .btn-xs.promote {
+      border-color: rgba(99, 102, 241, 0.4);
+      background: rgba(99, 102, 241, 0.16);
+      color: #c7d2fe;
+    }
+
+    .btn-xs.demote {
+      border-color: rgba(245, 158, 11, 0.4);
+      background: rgba(245, 158, 11, 0.14);
+      color: #fcd34d;
+    }
+
+    .btn-xs.kick {
+      border-color: rgba(239, 68, 68, 0.4);
+      background: rgba(239, 68, 68, 0.14);
+      color: #fca5a5;
+    }
+
+    .picker-list {
+      max-height: 210px;
+      overflow-y: auto;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 12px;
+      background: rgba(2, 6, 23, 0.5);
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .picker-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 9px;
+      border-radius: 9px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+
+    .picker-item:hover {
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .picker-item input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: #10b981;
+      cursor: pointer;
+    }
+
+    .member-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 250px;
+      overflow-y: auto;
+    }
+
+    .member-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 11px;
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .member-row-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .member-row-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .section-box {
+      padding: 12px;
+      border-radius: 12px;
+      background: rgba(2, 6, 23, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .status-toast {
+      font-size: 12px;
+      min-height: 18px;
+      color: #6ee7b7;
+    }
+
+    .status-toast.error {
+      color: #fca5a5;
+    }
+
+    @media (max-width: 900px) {
+      .chat-layout {
+        grid-template-columns: 1fr;
+        height: calc(100vh - 118px);
+      }
+      .chat-layout.has-active .contacts-panel {
+        display: none;
+      }
+      .chat-layout:not(.has-active) .thread-panel {
+        display: none;
+      }
+      .mobile-back-btn {
+        display: inline-flex;
+      }
+    }
+  </style>
+</head>
+<body class="app-body">
+  <div class="app-shell">
+    <aside class="app-sidebar" id="appSidebar"></aside>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="app-main">
+      <header class="app-topbar" id="appTopbar"></header>
+
+      <main class="app-content">
+        <div class="chat-layout" id="chatLayout">
+          <!-- Contacts & Groups Sidebar -->
+          <section class="chat-panel contacts-panel">
+            <div class="contacts-header">
+              <div class="contacts-title-row">
+                <h2>Chat &amp; Grup</h2>
+                <div class="contacts-header-actions">
+                  <span class="online-pill" id="onlineCountPill">
+                    <span class="online-dot"></span>
+                    <span id="onlineCountText">0 Online</span>
+                  </span>
+                  <button type="button" class="new-group-btn" id="openCreateGroupBtn" title="Buat grup chat baru">
+                    + Grup
+                  </button>
+                </div>
+              </div>
+
+              <input
+                type="text"
+                id="contactSearch"
+                class="search-input"
+                placeholder="Cari kontak atau grup..."
+              >
+
+              <div class="filter-tabs">
+                <button type="button" class="filter-tab active" data-filter="all">Semua</button>
+                <button type="button" class="filter-tab" data-filter="groups">Grup</button>
+                <button type="button" class="filter-tab" data-filter="online">Online</button>
+                <button type="button" class="filter-tab" data-filter="unread">Unread</button>
+              </div>
+            </div>
+
+            <div class="contacts-list" id="contactsList">
+              <div style="padding: 20px; text-align: center; color: var(--text-muted); font-size: 13px;">
+                Memuat daftar kontak &amp; grup...
+              </div>
+            </div>
+
+            <div class="contacts-footer">
+              <span id="myCryptoStatus">Menyiapkan E2EE...</span>
+              <button type="button" class="key-btn" id="manageKeysBtn">Kunci E2EE</button>
+            </div>
+          </section>
+
+          <!-- Chat Thread Panel -->
+          <section class="chat-panel thread-panel">
+            <div class="chat-empty-state" id="chatEmptyState">
+              <div class="chat-empty-icon">💬</div>
+              <h3>Chat Internal &amp; Grup Terenkripsi</h3>
+              <p>
+                Pilih kontak user untuk chat langsung (End-to-End Encrypted) atau buat grup chat
+                multi-admin seperti Telegram untuk berdiskusi bersama tim.
+              </p>
+              <button type="button" class="btn-primary" id="emptyCreateGroupBtn">+ Buat Grup Baru</button>
+            </div>
+
+            <div id="chatActiveView" style="display: none; flex-direction: column; height: 100%; min-height: 0;">
+              <div class="chat-header">
+                <div class="chat-header-left">
+                  <button type="button" class="mobile-back-btn" id="mobileBackBtn">←</button>
+                  <div class="avatar-wrap" id="activePeerAvatarWrap">
+                    <div class="avatar-circle" id="activePeerAvatar">U</div>
+                    <span class="avatar-status-dot" id="activePeerDot"></span>
+                  </div>
+                  <div style="min-width: 0;">
+                    <div class="peer-title">
+                      <span id="activePeerName">-</span>
+                      <span class="role-tag" id="activePeerRole">-</span>
+                    </div>
+                    <div class="peer-status" id="activePeerStatus">Offline</div>
+                  </div>
+                </div>
+
+                <div class="chat-header-right">
+                  <button type="button" class="enc-badge info-btn" id="groupInfoBtn" style="display: none;" title="Kelola anggota & admin grup">
+                    <span>👥</span>
+                    <span>Info Grup</span>
+                  </button>
+                  <button type="button" class="enc-badge" id="encryptionInfoBtn" title="Lihat detail enkripsi">
+                    <span id="encryptionBadgeText">E2EE Aktif</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="chat-messages" id="chatMessages"></div>
+
+              <form class="chat-composer" id="chatForm">
+                <textarea
+                  id="messageInput"
+                  rows="1"
+                  placeholder="Tulis pesan terenkripsi... (Enter kirim, Shift+Enter baris baru)"
+                  maxlength="4000"
+                ></textarea>
+                <button type="submit" class="send-btn" id="sendBtn">
+                  <span>Kirim</span>
+                  <span>➤</span>
+                </button>
+              </form>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Create Group Modal -->
+  <div class="modal-backdrop" id="createGroupModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>👥 Buat Grup Chat Baru</h3>
+        <button type="button" class="modal-close" data-close-modal="createGroupModal">&times;</button>
+      </div>
+      <form id="createGroupForm" style="display: flex; flex-direction: column; gap: 12px;">
+        <div>
+          <label class="modal-label" for="newGroupName">Nama Grup *</label>
+          <input type="text" id="newGroupName" class="modal-input" placeholder="Misal: Tim Operasional TSI" maxlength="100" required>
+        </div>
+        <div>
+          <label class="modal-label" for="newGroupDesc">Deskripsi (opsional)</label>
+          <textarea id="newGroupDesc" class="modal-textarea" rows="2" placeholder="Topik atau keterangan grup..." maxlength="300"></textarea>
+        </div>
+        <div>
+          <label class="modal-label">Pilih Anggota Awal</label>
+          <input type="text" id="createGroupMemberSearch" class="modal-input" placeholder="Cari user..." style="margin-bottom: 6px;">
+          <div class="picker-list" id="createGroupMemberList"></div>
+        </div>
+        <div class="status-toast" id="createGroupStatus"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" data-close-modal="createGroupModal">Batal</button>
+          <button type="submit" class="btn-primary" id="createGroupSubmitBtn">Buat Grup</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Group Info & Multi-Admin Management Modal -->
+  <div class="modal-backdrop" id="groupInfoModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>👥 Info Grup &amp; Manajemen Admin</h3>
+        <button type="button" class="modal-close" data-close-modal="groupInfoModal">&times;</button>
+      </div>
+      <div id="groupInfoContent" style="display: flex; flex-direction: column; gap: 12px;"></div>
+      <div class="status-toast" id="groupInfoStatus"></div>
+      <div class="modal-actions" id="groupInfoFooter"></div>
+    </div>
+  </div>
+
+  <!-- Encryption / Safety Number Modal -->
+  <div class="modal-backdrop" id="securityModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Verifikasi Enkripsi</h3>
+        <button type="button" class="modal-close" data-close-modal="securityModal">&times;</button>
+      </div>
+      <div id="securityModalBody" style="font-size: 13px; color: var(--text-muted); line-height: 1.55;"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" data-close-modal="securityModal">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Key Backup / Management Modal -->
+  <div class="modal-backdrop" id="keysModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Manajemen Kunci E2EE Perangkat</h3>
+        <button type="button" class="modal-close" data-close-modal="keysModal">&times;</button>
+      </div>
+      <div style="font-size: 13px; color: var(--text-muted); line-height: 1.5;">
+        Kunci privat ECDH P-256 disimpan hanya di browser Anda dan tidak pernah dikirim ke server.
+        Anda dapat mengekspor kunci ini untuk digunakan di browser/perangkat lain agar pesan E2EE lama tetap bisa didekripsi.
+      </div>
+      <div>
+        <span class="modal-label">Fingerprint Kunci Publik Anda</span>
+        <div class="code-box" id="myFingerprintBox">-</div>
+      </div>
+      <div class="status-toast" id="keysModalStatus"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="exportKeyBtn">Ekspor Kunci (.json)</button>
+        <button type="button" class="btn-secondary" id="importKeyBtn">Impor Kunci</button>
+        <input type="file" id="importKeyFile" accept=".json,application/json" style="display: none;">
+        <button type="button" class="btn-danger" id="rotateKeyBtn">Buat Kunci Baru</button>
+        <button type="button" class="btn-secondary" data-close-modal="keysModal">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/assets/layout.js"></script>
+  <script>
+    (function () {
+      const encoder = new TextEncoder();
+      const decoder = new TextDecoder();
+
+      const SENDER_COLORS = ['#6ee7b7', '#93c5fd', '#fcd34d', '#f9a8d4', '#c4b5fd', '#67e8f9', '#fdba74'];
+
+      let currentUser = null;
+      let contacts = [];
+      let groups = [];
+      let activeChat = null; // { type: 'direct' | 'group', id: string }
+      let activeFilter = 'all';
+      let searchQuery = '';
+      let messagesByPeer = new Map();
+      let messagesByGroup = new Map();
+      let typingPeers = new Map(); // peerId -> timeoutId
+      let typingGroups = new Map(); // groupId -> { senderName, timeoutId }
+      let eventSource = null;
+      let myTypingTimer = null;
+      let isCurrentlyTyping = false;
+
+      // E2EE State
+      const hasWebCrypto = Boolean(window.crypto && window.crypto.subtle);
+      let myKeyPair = null;
+      const derivedKeyCache = new Map();
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function getInitials(name) {
+        return (
+          String(name || 'U')
+            .trim()
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((p) => (p[0] || '').toUpperCase())
+            .join('') || 'U'
+        );
+      }
+
+      function pickSenderColor(userId) {
+        let hash = 0;
+        const s = String(userId || '');
+        for (let i = 0; i < s.length; i++) hash = (hash * 31 + s.charCodeAt(i)) >>> 0;
+        return SENDER_COLORS[hash % SENDER_COLORS.length];
+      }
+
+      function toBase64(bytes) {
+        let binary = '';
+        const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+        for (let i = 0; i < arr.length; i++) binary += String.fromCharCode(arr[i]);
+        return btoa(binary);
+      }
+
+      function fromBase64(base64) {
+        const binary = atob(base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        return bytes;
+      }
+
+      function formatTime(ts) {
+        if (!ts) return '';
+        return new Date(ts).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+      }
+
+      function formatDateLabel(ts) {
+        const d = new Date(ts);
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        const target = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+        const diffDays = Math.round((today - target) / 86400000);
+        if (diffDays === 0) return 'Hari ini';
+        if (diffDays === 1) return 'Kemarin';
+        return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+      }
+
+      function formatLastSeen(ts) {
+        if (!ts) return 'Offline';
+        const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+        if (diffSec < 60) return 'Terakhir dilihat baru saja';
+        const diffMin = Math.floor(diffSec / 60);
+        if (diffMin < 60) return `Terakhir dilihat ${diffMin} menit lalu`;
+        const d = new Date(ts);
+        const now = new Date();
+        if (d.toDateString() === now.toDateString()) {
+          return `Terakhir dilihat hari ini ${formatTime(ts)}`;
+        }
+        return `Terakhir dilihat ${d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' })} ${formatTime(ts)}`;
+      }
+
+      function formatContactTime(ts) {
+        if (!ts) return '';
+        const d = new Date(ts);
+        const now = new Date();
+        if (d.toDateString() === now.toDateString()) return formatTime(ts);
+        return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
+      }
+
+      // =====================================================
+      // Web Crypto E2EE (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)
+      // =====================================================
+      function getKeyStorageName() {
+        return `tsi_e2ee_keypair_${currentUser.id}`;
+      }
+
+      function sanitizePublicJwk(jwk) {
+        return { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y };
+      }
+
+      async function computeFingerprint(pubJwk) {
+        const canonical = JSON.stringify({ crv: pubJwk.crv, kty: pubJwk.kty, x: pubJwk.x, y: pubJwk.y });
+        const digest = await crypto.subtle.digest('SHA-256', encoder.encode(canonical));
+        const hex = Array.from(new Uint8Array(digest))
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('')
+          .toUpperCase();
+        return hex.slice(0, 32).match(/.{1,4}/g).join(' ');
+      }
+
+      async function computeSafetyNumber(fpA, fpB) {
+        const sorted = [fpA || '', fpB || ''].sort().join('::');
+        const digest = await crypto.subtle.digest('SHA-256', encoder.encode(sorted));
+        const bytes = new Uint8Array(digest);
+        let digits = '';
+        for (let i = 0; i < 30; i++) {
+          const val = ((bytes[i] << 8) | bytes[(i + 1) % bytes.length]) % 100;
+          digits += String(val).padStart(2, '0');
+        }
+        return digits.slice(0, 60).match(/.{1,5}/g).join(' ');
+      }
+
+      async function loadOrCreateE2eeKeys(forceNew = false) {
+        const statusEl = document.getElementById('myCryptoStatus');
+        if (!hasWebCrypto) {
+          statusEl.textContent = 'Enkripsi Server AES-256 (HTTP non-HTTPS)';
+          return;
+        }
+        try {
+          let stored = null;
+          if (!forceNew) {
+            const raw = localStorage.getItem(getKeyStorageName());
+            if (raw) stored = JSON.parse(raw);
+          }
+
+          let publicJwk;
+          let privateJwk;
+
+          if (stored && stored.publicJwk && stored.privateJwk) {
+            publicJwk = sanitizePublicJwk(stored.publicJwk);
+            privateJwk = stored.privateJwk;
+          } else {
+            const pair = await crypto.subtle.generateKey(
+              { name: 'ECDH', namedCurve: 'P-256' },
+              true,
+              ['deriveBits']
+            );
+            publicJwk = sanitizePublicJwk(await crypto.subtle.exportKey('jwk', pair.publicKey));
+            privateJwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
+            localStorage.setItem(
+              getKeyStorageName(),
+              JSON.stringify({ publicJwk, privateJwk, createdAt: Date.now() })
+            );
+          }
+
+          const privateKeyCrypto = await crypto.subtle.importKey(
+            'jwk',
+            privateJwk,
+            { name: 'ECDH', namedCurve: 'P-256' },
+            false,
+            ['deriveBits']
+          );
+
+          const fingerprint = await computeFingerprint(publicJwk);
+          myKeyPair = { publicJwk, privateJwk, privateKeyCrypto, fingerprint };
+          derivedKeyCache.clear();
+
+          await fetch('/api/chat/keys', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ publicKey: publicJwk }),
+          });
+
+          statusEl.textContent = 'E2EE Aktif (ECDH P-256)';
+        } catch (err) {
+          console.error('E2EE init error:', err);
+          statusEl.textContent = 'Enkripsi Server AES-256';
+        }
+      }
+
+      async function deriveConversationAesKey(peerPublicJwk, conversationId) {
+        const cacheKey = `${conversationId}:${peerPublicJwk.x}:${peerPublicJwk.y}`;
+        if (derivedKeyCache.has(cacheKey)) return derivedKeyCache.get(cacheKey);
+
+        const peerKeyCrypto = await crypto.subtle.importKey(
+          'jwk',
+          sanitizePublicJwk(peerPublicJwk),
+          { name: 'ECDH', namedCurve: 'P-256' },
+          false,
+          []
+        );
+
+        const sharedBits = await crypto.subtle.deriveBits(
+          { name: 'ECDH', public: peerKeyCrypto },
+          myKeyPair.privateKeyCrypto,
+          256
+        );
+
+        const hkdfKey = await crypto.subtle.importKey('raw', sharedBits, 'HKDF', false, ['deriveKey']);
+        const aesKey = await crypto.subtle.deriveKey(
+          {
+            name: 'HKDF',
+            hash: 'SHA-256',
+            salt: encoder.encode(conversationId),
+            info: encoder.encode('tsi-e2ee-chat-v1'),
+          },
+          hkdfKey,
+          { name: 'AES-GCM', length: 256 },
+          false,
+          ['encrypt', 'decrypt']
+        );
+
+        derivedKeyCache.set(cacheKey, aesKey);
+        return aesKey;
+      }
+
+      async function encryptForPeer(plaintext, peerPublicJwk, conversationId) {
+        const aesKey = await deriveConversationAesKey(peerPublicJwk, conversationId);
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const encryptedBuffer = await crypto.subtle.encrypt(
+          { name: 'AES-GCM', iv, additionalData: encoder.encode(conversationId) },
+          aesKey,
+          encoder.encode(plaintext)
+        );
+        return { ciphertext: toBase64(encryptedBuffer), iv: toBase64(iv) };
+      }
+
+      async function decryptMessageText(msg) {
+        if (msg.encryptionMode === 'server_aes') {
+          return { text: msg.decryptedText || '', ok: true };
+        }
+        if (!hasWebCrypto || !myKeyPair) {
+          return { text: '🔒 Pesan terenkripsi E2EE (buka di HTTPS/localhost untuk mendekripsi)', ok: false };
+        }
+        try {
+          const isMine = msg.senderId === currentUser.id;
+          const peerPubJwk = isMine ? msg.recipientPublicKey : msg.senderPublicKey;
+          if (!peerPubJwk) return { text: '🔒 Kunci publik pesan tidak tersedia', ok: false };
+
+          const aesKey = await deriveConversationAesKey(peerPubJwk, msg.conversationId);
+          const decryptedBuf = await crypto.subtle.decrypt(
+            { name: 'AES-GCM', iv: fromBase64(msg.iv), additionalData: encoder.encode(msg.conversationId) },
+            aesKey,
+            fromBase64(msg.ciphertext)
+          );
+          return { text: decoder.decode(decryptedBuf), ok: true };
+        } catch {
+          return {
+            text: '🔒 Pesan terenkripsi dengan kunci perangkat berbeda (impor kunci cadangan untuk membaca)',
+            ok: false,
+          };
+        }
+      }
+
+      // =====================================================
+      // Helpers for Active Selection
+      // =====================================================
+      function getActivePeer() {
+        if (!activeChat || activeChat.type !== 'direct') return null;
+        return contacts.find((c) => c.id === activeChat.id) || null;
+      }
+
+      function getActiveGroup() {
+        if (!activeChat || activeChat.type !== 'group') return null;
+        return groups.find((g) => g.id === activeChat.id) || null;
+      }
+
+      function upsertGroup(groupDto) {
+        const idx = groups.findIndex((g) => g.id === groupDto.id);
+        if (idx >= 0) {
+          groups[idx] = groupDto;
+        } else {
+          groups.unshift(groupDto);
+        }
+      }
+
+      // =====================================================
+      // Sidebar Rendering (Groups + Direct Contacts)
+      // =====================================================
+      function renderSidebarList() {
+        const onlineCount = contacts.filter((c) => c.online).length;
+        document.getElementById('onlineCountText').textContent = `${onlineCount} Online`;
+
+        const listEl = document.getElementById('contactsList');
+        const q = searchQuery.trim().toLowerCase();
+
+        const items = [];
+
+        // Add groups
+        if (activeFilter === 'all' || activeFilter === 'groups' || activeFilter === 'unread') {
+          for (const g of groups) {
+            if (activeFilter === 'unread' && !(g.unreadCount > 0)) continue;
+            if (q) {
+              const hay = `${g.name} ${g.description || ''}`.toLowerCase();
+              if (!hay.includes(q)) continue;
+            }
+            items.push({
+              kind: 'group',
+              id: g.id,
+              unreadCount: g.unreadCount || 0,
+              online: g.onlineCount > 0,
+              sortTs: g.lastMessageAt || g.createdAt || 0,
+              name: g.name,
+              data: g,
+            });
+          }
+        }
+
+        // Add direct contacts
+        if (activeFilter !== 'groups') {
+          for (const c of contacts) {
+            if (activeFilter === 'online' && !c.online) continue;
+            if (activeFilter === 'unread' && !(c.unreadCount > 0)) continue;
+            if (q) {
+              const hay = `${c.name} ${c.username || ''} ${c.email || ''} ${c.role}`.toLowerCase();
+              if (!hay.includes(q)) continue;
+            }
+            items.push({
+              kind: 'direct',
+              id: c.id,
+              unreadCount: c.unreadCount || 0,
+              online: c.online,
+              sortTs: c.lastMessageAt || 0,
+              name: c.name,
+              data: c,
+            });
+          }
+        }
+
+        items.sort((a, b) => {
+          if (a.unreadCount > 0 && b.unreadCount === 0) return -1;
+          if (b.unreadCount > 0 && a.unreadCount === 0) return 1;
+          if (a.sortTs !== b.sortTs) return b.sortTs - a.sortTs;
+          if (a.kind !== b.kind) return a.kind === 'group' ? -1 : 1;
+          if (a.online !== b.online) return a.online ? -1 : 1;
+          return a.name.localeCompare(b.name);
+        });
+
+        if (items.length === 0) {
+          listEl.innerHTML = `<div style="padding: 24px 12px; text-align: center; color: var(--text-muted); font-size: 13px;">Tidak ada kontak atau grup yang sesuai.</div>`;
+          return;
+        }
+
+        listEl.innerHTML = items
+          .map((item) => {
+            const isSelected = activeChat && activeChat.type === item.kind && activeChat.id === item.id;
+
+            if (item.kind === 'group') {
+              const g = item.data;
+              const typingInfo = typingGroups.get(g.id);
+              let subClass = 'contact-sub';
+              let subText = `${g.memberCount} anggota · ${g.onlineCount} online`;
+              if (typingInfo) {
+                subClass += ' typing-text';
+                subText = `${typingInfo.senderName} sedang mengetik...`;
+              } else if (g.onlineCount > 0) {
+                subClass += ' online-text';
+              }
+
+              return `
+                <button type="button" class="contact-item ${isSelected ? 'active' : ''}" data-chat-type="group" data-chat-id="${escapeHtml(g.id)}">
+                  <div class="avatar-wrap">
+                    <div class="avatar-circle group-avatar">${escapeHtml(getInitials(g.name))}</div>
+                    ${g.onlineCount > 0 ? '<span class="avatar-status-dot online"></span>' : ''}
+                  </div>
+                  <div class="contact-meta">
+                    <div class="contact-top">
+                      <span class="contact-name-wrap">
+                        <span class="contact-name">${escapeHtml(g.name)}</span>
+                        <span class="group-pill">Grup</span>
+                      </span>
+                      <span class="contact-time">${escapeHtml(formatContactTime(g.lastMessageAt))}</span>
+                    </div>
+                    <div class="contact-bottom">
+                      <span class="${subClass}">${escapeHtml(subText)}</span>
+                      <span class="contact-badges">
+                        ${g.isAdmin ? '<span class="e2ee-mini" title="Anda Admin Grup">⭐</span>' : ''}
+                        ${g.unreadCount > 0 ? `<span class="unread-badge">${g.unreadCount}</span>` : ''}
+                      </span>
+                    </div>
+                  </div>
+                </button>
+              `;
+            }
+
+            const c = item.data;
+            const isTyping = typingPeers.has(c.id);
+            const avatarHtml = c.avatarUrl
+              ? `<img class="avatar-circle" src="${escapeHtml(c.avatarUrl)}" alt="" referrerpolicy="no-referrer">`
+              : `<div class="avatar-circle">${escapeHtml(getInitials(c.name))}</div>`;
+
+            let subClass = 'contact-sub';
+            let subText = c.online ? 'Online' : formatLastSeen(c.lastSeen);
+            if (isTyping) {
+              subClass += ' typing-text';
+              subText = 'sedang mengetik...';
+            } else if (c.online) {
+              subClass += ' online-text';
+            }
+
+            return `
+              <button type="button" class="contact-item ${isSelected ? 'active' : ''}" data-chat-type="direct" data-chat-id="${escapeHtml(c.id)}">
+                <div class="avatar-wrap">
+                  ${avatarHtml}
+                  <span class="avatar-status-dot ${c.online ? 'online' : ''}"></span>
+                </div>
+                <div class="contact-meta">
+                  <div class="contact-top">
+                    <span class="contact-name-wrap">
+                      <span class="contact-name">${escapeHtml(c.name)}</span>
+                    </span>
+                    <span class="contact-time">${escapeHtml(formatContactTime(c.lastMessageAt))}</span>
+                  </div>
+                  <div class="contact-bottom">
+                    <span class="${subClass}">${escapeHtml(subText)}</span>
+                    <span class="contact-badges">
+                      ${c.unreadCount > 0 ? `<span class="unread-badge">${c.unreadCount}</span>` : ''}
+                    </span>
+                  </div>
+                </div>
+              </button>
+            `;
+          })
+          .join('');
+      }
+
+      // =====================================================
+      // Active Thread Header & Messages Rendering
+      // =====================================================
+      function renderActiveHeader() {
+        if (!activeChat) return;
+
+        const avatarWrap = document.getElementById('activePeerAvatarWrap');
+        const nameEl = document.getElementById('activePeerName');
+        const roleEl = document.getElementById('activePeerRole');
+        const statusEl = document.getElementById('activePeerStatus');
+        const encBtn = document.getElementById('encryptionInfoBtn');
+        const encText = document.getElementById('encryptionBadgeText');
+        const groupInfoBtn = document.getElementById('groupInfoBtn');
+
+        if (activeChat.type === 'group') {
+          const g = getActiveGroup();
+          if (!g) return;
+
+          nameEl.textContent = g.name;
+          roleEl.className = `role-tag ${g.myRole}`;
+          roleEl.textContent = g.myRole === 'owner' ? 'Owner' : g.myRole === 'admin' ? 'Admin' : 'Anggota';
+          avatarWrap.innerHTML = `<div class="avatar-circle group-avatar">${escapeHtml(getInitials(g.name))}</div>`;
+
+          const typingInfo = typingGroups.get(g.id);
+          if (typingInfo) {
+            statusEl.className = 'peer-status typing';
+            statusEl.innerHTML = `<span>${escapeHtml(typingInfo.senderName)} sedang mengetik...</span>`;
+          } else {
+            statusEl.className = g.onlineCount > 0 ? 'peer-status online' : 'peer-status';
+            statusEl.innerHTML = `${g.onlineCount > 0 ? '<span class="online-dot"></span>' : '<span class="offline-dot"></span>'}<span>${g.memberCount} anggota · ${g.onlineCount} online · ${g.adminCount} admin</span>`;
+          }
+
+          groupInfoBtn.style.display = 'inline-flex';
+          encBtn.className = 'enc-badge';
+          encText.textContent = 'AES-256';
+          return;
+        }
+
+        const peer = getActivePeer();
+        if (!peer) return;
+
+        groupInfoBtn.style.display = 'none';
+        nameEl.textContent = peer.name;
+        roleEl.className = 'role-tag';
+        roleEl.textContent = peer.role.replace('_', ' ');
+
+        const avatarInner = peer.avatarUrl
+          ? `<img class="avatar-circle" src="${escapeHtml(peer.avatarUrl)}" alt="" referrerpolicy="no-referrer">`
+          : `<div class="avatar-circle">${escapeHtml(getInitials(peer.name))}</div>`;
+        avatarWrap.innerHTML = `${avatarInner}<span class="avatar-status-dot ${peer.online ? 'online' : ''}"></span>`;
+
+        const isTyping = typingPeers.has(peer.id);
+        if (isTyping) {
+          statusEl.className = 'peer-status typing';
+          statusEl.innerHTML = '<span>sedang mengetik...</span>';
+        } else if (peer.online) {
+          statusEl.className = 'peer-status online';
+          statusEl.innerHTML = '<span class="online-dot"></span><span>Online</span>';
+        } else {
+          statusEl.className = 'peer-status';
+          statusEl.innerHTML = `<span class="offline-dot"></span><span>${escapeHtml(formatLastSeen(peer.lastSeen))}</span>`;
+        }
+
+        const isFullE2ee = Boolean(hasWebCrypto && myKeyPair && peer.publicKey);
+        if (isFullE2ee) {
+          encBtn.className = 'enc-badge';
+          encText.textContent = 'E2EE Aktif';
+        } else {
+          encBtn.className = 'enc-badge server';
+          encText.textContent = 'Enkripsi Server';
+        }
+      }
+
+      async function renderMessages(scrollToBottom = true) {
+        if (!activeChat) return;
+        const container = document.getElementById('chatMessages');
+
+        if (activeChat.type === 'group') {
+          const g = getActiveGroup();
+          if (!g) return;
+          const list = messagesByGroup.get(g.id) || [];
+
+          const bannerHtml = `<div class="e2ee-banner">Grup <strong>${escapeHtml(g.name)}</strong> — Setiap pesan dienkripsi dengan <strong>AES-256-GCM</strong> sebelum disimpan di database. ${g.description ? `<br><span style="opacity:0.85;">${escapeHtml(g.description)}</span>` : ''}</div>`;
+
+          const renderedItems = [];
+          let lastDateStr = '';
+
+          for (const msg of list) {
+            const dateStr = formatDateLabel(msg.createdAt);
+            if (dateStr !== lastDateStr) {
+              renderedItems.push(`<div class="date-divider">${escapeHtml(dateStr)}</div>`);
+              lastDateStr = dateStr;
+            }
+
+            if (msg.type === 'system') {
+              renderedItems.push(`<div class="system-msg">${escapeHtml(msg.decryptedText)}</div>`);
+              continue;
+            }
+
+            const isMine = msg.senderId === currentUser.id;
+            const senderColor = pickSenderColor(msg.senderId);
+
+            renderedItems.push(`
+              <div class="msg-row ${isMine ? 'mine' : 'theirs'}" data-msg-id="${escapeHtml(msg.id)}">
+                ${!isMine ? `<div class="msg-sender-name" style="color: ${senderColor};">${escapeHtml(msg.senderName)}</div>` : ''}
+                <div class="msg-bubble">${escapeHtml(msg.decryptedText)}</div>
+                <div class="msg-meta">
+                  <span>${escapeHtml(formatTime(msg.createdAt))}</span>
+                </div>
+              </div>
+            `);
+          }
+
+          container.innerHTML = bannerHtml + renderedItems.join('');
+          if (scrollToBottom) container.scrollTop = container.scrollHeight;
+          return;
+        }
+
+        // Direct chat rendering
+        const peer = getActivePeer();
+        if (!peer) return;
+        const list = messagesByPeer.get(peer.id) || [];
+        const isFullE2ee = Boolean(hasWebCrypto && myKeyPair && peer.publicKey);
+
+        const bannerHtml = isFullE2ee
+          ? `<div class="e2ee-banner">Pesan dalam obrolan ini dilindungi <strong>End-to-End Encryption (ECDH P-256 + AES-256-GCM)</strong>. Server dan database hanya menyimpan ciphertext terenkripsi.</div>`
+          : `<div class="e2ee-banner server">Kontak ini belum mengaktifkan kunci perangkat E2EE. Pesan tetap dienkripsi dengan <strong>AES-256-GCM</strong> sebelum disimpan di database, dan otomatis beralih ke E2EE penuh saat kedua pihak aktif.</div>`;
+
+        const renderedItems = [];
+        let lastDateStr = '';
+
+        for (const msg of list) {
+          const dateStr = formatDateLabel(msg.createdAt);
+          if (dateStr !== lastDateStr) {
+            renderedItems.push(`<div class="date-divider">${escapeHtml(dateStr)}</div>`);
+            lastDateStr = dateStr;
+          }
+
+          const isMine = msg.senderId === currentUser.id;
+          const decrypted = await decryptMessageText(msg);
+
+          let checkHtml = '';
+          if (isMine) {
+            if (msg.status === 'read') {
+              checkHtml = '<span class="msg-check read" title="Dibaca">✓✓</span>';
+            } else if (msg.status === 'delivered') {
+              checkHtml = '<span class="msg-check delivered" title="Terkirim ke perangkat">✓✓</span>';
+            } else {
+              checkHtml = '<span class="msg-check sent" title="Terkirim ke server">✓</span>';
+            }
+          }
+
+          renderedItems.push(`
+            <div class="msg-row ${isMine ? 'mine' : 'theirs'}" data-msg-id="${escapeHtml(msg.id)}">
+              <div class="msg-bubble ${decrypted.ok ? '' : 'decrypt-error'}">${escapeHtml(decrypted.text)}</div>
+              <div class="msg-meta">
+                <span>${escapeHtml(formatTime(msg.createdAt))}</span>
+                ${checkHtml}
+              </div>
+            </div>
+          `);
+        }
+
+        container.innerHTML = bannerHtml + renderedItems.join('');
+        if (scrollToBottom) container.scrollTop = container.scrollHeight;
+      }
+
+      // =====================================================
+      // Data Loading & Opening Chats
+      // =====================================================
+      async function loadContactsAndGroups() {
+        const [contactsRes, groupsRes] = await Promise.all([
+          fetch('/api/chat/contacts', { credentials: 'same-origin' }),
+          fetch('/api/chat/groups', { credentials: 'same-origin' }),
+        ]);
+
+        const contactsBody = await contactsRes.json();
+        const groupsBody = await groupsRes.json();
+
+        if (!contactsRes.ok || !contactsBody.success) {
+          throw new Error(contactsBody.message || 'Gagal memuat daftar kontak.');
+        }
+
+        contacts = contactsBody.data.contacts || [];
+        groups = groupsRes.ok && groupsBody.success ? groupsBody.data || [] : [];
+
+        renderSidebarList();
+        if (activeChat) renderActiveHeader();
+      }
+
+      function closeActiveChat() {
+        activeChat = null;
+        document.getElementById('chatLayout').classList.remove('has-active');
+        document.getElementById('chatActiveView').style.display = 'none';
+        document.getElementById('chatEmptyState').style.display = 'flex';
+        renderSidebarList();
+      }
+
+      async function openDirectChat(peerId) {
+        activeChat = { type: 'direct', id: peerId };
+        document.getElementById('chatLayout').classList.add('has-active');
+        document.getElementById('chatEmptyState').style.display = 'none';
+        document.getElementById('chatActiveView').style.display = 'flex';
+
+        renderSidebarList();
+        renderActiveHeader();
+
+        const container = document.getElementById('chatMessages');
+        container.innerHTML =
+          '<div style="padding: 20px; text-align: center; color: var(--text-muted); font-size: 13px;">Memuat &amp; mendekripsi pesan...</div>';
+
+        try {
+          const res = await fetch(`/api/chat/conversations/${encodeURIComponent(peerId)}/messages?limit=150`, {
+            credentials: 'same-origin',
+          });
+          const body = await res.json();
+          if (!res.ok || !body.success) throw new Error(body.message || 'Gagal memuat pesan.');
+
+          messagesByPeer.set(peerId, body.data.messages || []);
+          await renderMessages(true);
+
+          const peer = getActivePeer();
+          if (peer && peer.unreadCount > 0) {
+            peer.unreadCount = 0;
+            renderSidebarList();
+          }
+          await fetch(`/api/chat/conversations/${encodeURIComponent(peerId)}/read`, {
+            method: 'POST',
+            credentials: 'same-origin',
+          });
+          document.getElementById('messageInput').focus();
+        } catch (err) {
+          container.innerHTML = `<div style="padding: 20px; text-align: center; color: #fca5a5; font-size: 13px;">${escapeHtml(err.message)}</div>`;
+        }
+      }
+
+      async function openGroupChat(groupId) {
+        activeChat = { type: 'group', id: groupId };
+        document.getElementById('chatLayout').classList.add('has-active');
+        document.getElementById('chatEmptyState').style.display = 'none';
+        document.getElementById('chatActiveView').style.display = 'flex';
+
+        renderSidebarList();
+        renderActiveHeader();
+
+        const container = document.getElementById('chatMessages');
+        container.innerHTML =
+          '<div style="padding: 20px; text-align: center; color: var(--text-muted); font-size: 13px;">Memuat pesan grup...</div>';
+
+        try {
+          const res = await fetch(`/api/chat/groups/${encodeURIComponent(groupId)}/messages?limit=150`, {
+            credentials: 'same-origin',
+          });
+          const body = await res.json();
+          if (!res.ok || !body.success) throw new Error(body.message || 'Gagal memuat pesan grup.');
+
+          messagesByGroup.set(groupId, body.data.messages || []);
+          await renderMessages(true);
+
+          const g = getActiveGroup();
+          if (g && g.unreadCount > 0) {
+            g.unreadCount = 0;
+            renderSidebarList();
+          }
+          await fetch(`/api/chat/groups/${encodeURIComponent(groupId)}/read`, {
+            method: 'POST',
+            credentials: 'same-origin',
+          });
+          document.getElementById('messageInput').focus();
+        } catch (err) {
+          container.innerHTML = `<div style="padding: 20px; text-align: center; color: #fca5a5; font-size: 13px;">${escapeHtml(err.message)}</div>`;
+        }
+      }
+
+      function appendOrUpdateDirectMessage(peerId, msg) {
+        const list = messagesByPeer.get(peerId) || [];
+        const idx = list.findIndex((m) => m.id === msg.id);
+        if (idx >= 0) list[idx] = msg;
+        else {
+          list.push(msg);
+          list.sort((a, b) => a.createdAt - b.createdAt);
+        }
+        messagesByPeer.set(peerId, list);
+      }
+
+      function appendOrUpdateGroupMessage(groupId, msg) {
+        const list = messagesByGroup.get(groupId) || [];
+        const idx = list.findIndex((m) => m.id === msg.id);
+        if (idx >= 0) list[idx] = msg;
+        else {
+          list.push(msg);
+          list.sort((a, b) => a.createdAt - b.createdAt);
+        }
+        messagesByGroup.set(groupId, list);
+      }
+
+      async function sendCurrentMessage() {
+        if (!activeChat) return;
+
+        const inputEl = document.getElementById('messageInput');
+        const sendBtn = document.getElementById('sendBtn');
+        const text = inputEl.value.trim();
+        if (!text) return;
+
+        sendBtn.disabled = true;
+        try {
+          if (activeChat.type === 'group') {
+            const g = getActiveGroup();
+            if (!g) return;
+            const res = await fetch(`/api/chat/groups/${encodeURIComponent(g.id)}/messages`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'same-origin',
+              body: JSON.stringify({ plaintext: text }),
+            });
+            const body = await res.json();
+            if (!res.ok || !body.success) throw new Error(body.message || 'Gagal mengirim pesan grup.');
+
+            inputEl.value = '';
+            inputEl.style.height = 'auto';
+            notifyTyping(false);
+
+            appendOrUpdateGroupMessage(g.id, body.data);
+            g.lastMessageAt = body.data.createdAt;
+            g.lastSenderId = currentUser.id;
+            renderSidebarList();
+            await renderMessages(true);
+            return;
+          }
+
+          const peer = getActivePeer();
+          if (!peer) return;
+
+          let payload;
+          const canUseE2ee = Boolean(hasWebCrypto && myKeyPair && peer.publicKey);
+          if (canUseE2ee) {
+            const encrypted = await encryptForPeer(text, peer.publicKey, peer.conversationId);
+            payload = {
+              encryptionMode: 'e2ee',
+              ciphertext: encrypted.ciphertext,
+              iv: encrypted.iv,
+              senderPublicKey: myKeyPair.publicJwk,
+              recipientPublicKey: peer.publicKey,
+            };
+          } else {
+            payload = { encryptionMode: 'server_aes', plaintext: text };
+          }
+
+          const res = await fetch(`/api/chat/conversations/${encodeURIComponent(peer.id)}/messages`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify(payload),
+          });
+          const body = await res.json();
+          if (!res.ok || !body.success) throw new Error(body.message || 'Gagal mengirim pesan.');
+
+          inputEl.value = '';
+          inputEl.style.height = 'auto';
+          notifyTyping(false);
+
+          appendOrUpdateDirectMessage(peer.id, body.data);
+          peer.lastMessageAt = body.data.createdAt;
+          peer.lastSenderId = currentUser.id;
+          renderSidebarList();
+          await renderMessages(true);
+        } catch (err) {
+          alert(err.message || 'Gagal mengirim pesan.');
+        } finally {
+          sendBtn.disabled = false;
+          inputEl.focus();
+        }
+      }
+
+      function notifyTyping(typing) {
+        if (!activeChat) return;
+        if (typing === isCurrentlyTyping) return;
+        isCurrentlyTyping = typing;
+
+        const url =
+          activeChat.type === 'group'
+            ? `/api/chat/groups/${encodeURIComponent(activeChat.id)}/typing`
+            : `/api/chat/conversations/${encodeURIComponent(activeChat.id)}/typing`;
+
+        fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ isTyping: typing }),
+        }).catch(() => {});
+      }
+
+      // =====================================================
+      // Real-Time SSE Stream
+      // =====================================================
+      function connectStream() {
+        if (eventSource) eventSource.close();
+        eventSource = new EventSource('/api/chat/stream');
+
+        eventSource.addEventListener('presence.update', (evt) => {
+          const data = JSON.parse(evt.data);
+          const peer = contacts.find((c) => c.id === data.userId);
+          if (peer) {
+            peer.online = Boolean(data.online);
+            peer.lastSeen = data.lastSeen || Date.now();
+          }
+          // Also update online counts in all groups containing this user
+          for (const g of groups) {
+            let changed = false;
+            for (const m of g.members || []) {
+              if (m.userId === data.userId) {
+                m.online = Boolean(data.online);
+                changed = true;
+              }
+            }
+            if (changed) {
+              g.onlineCount = (g.members || []).filter((m) => m.online).length;
+            }
+          }
+          renderSidebarList();
+          if (activeChat) renderActiveHeader();
+          if (document.getElementById('groupInfoModal').classList.contains('open')) {
+            renderGroupInfoModalContent();
+          }
+        });
+
+        eventSource.addEventListener('message.new', async (evt) => {
+          const msg = JSON.parse(evt.data);
+          const peerId = msg.senderId;
+          const peer = contacts.find((c) => c.id === peerId);
+          if (peer) {
+            peer.lastMessageAt = msg.createdAt;
+            peer.lastSenderId = msg.senderId;
+          }
+          if (messagesByPeer.has(peerId)) appendOrUpdateDirectMessage(peerId, msg);
+
+          if (activeChat?.type === 'direct' && activeChat.id === peerId) {
+            if (!messagesByPeer.has(peerId)) messagesByPeer.set(peerId, [msg]);
+            await renderMessages(true);
+            fetch(`/api/chat/conversations/${encodeURIComponent(peerId)}/read`, {
+              method: 'POST',
+              credentials: 'same-origin',
+            }).catch(() => {});
+          } else if (peer) {
+            peer.unreadCount = (peer.unreadCount || 0) + 1;
+          }
+          renderSidebarList();
+        });
+
+        eventSource.addEventListener('message.sent', async (evt) => {
+          const msg = JSON.parse(evt.data);
+          const peerId = msg.recipientId;
+          const peer = contacts.find((c) => c.id === peerId);
+          if (peer) {
+            peer.lastMessageAt = msg.createdAt;
+            peer.lastSenderId = msg.senderId;
+          }
+          if (messagesByPeer.has(peerId)) {
+            appendOrUpdateDirectMessage(peerId, msg);
+            if (activeChat?.type === 'direct' && activeChat.id === peerId) await renderMessages(true);
+          }
+          renderSidebarList();
+        });
+
+        eventSource.addEventListener('messages.read', async (evt) => {
+          const data = JSON.parse(evt.data);
+          const peerId = data.readerId;
+          const list = messagesByPeer.get(peerId);
+          if (list && Array.isArray(data.messageIds)) {
+            const idSet = new Set(data.messageIds);
+            for (const m of list) {
+              if (idSet.has(m.id)) {
+                m.status = 'read';
+                m.readAt = data.readAt;
+              }
+            }
+            if (activeChat?.type === 'direct' && activeChat.id === peerId) await renderMessages(false);
+          }
+        });
+
+        eventSource.addEventListener('typing.update', (evt) => {
+          const data = JSON.parse(evt.data);
+          const peerId = data.senderId;
+          if (typingPeers.has(peerId)) {
+            clearTimeout(typingPeers.get(peerId));
+            typingPeers.delete(peerId);
+          }
+          if (data.isTyping) {
+            const timeout = setTimeout(() => {
+              typingPeers.delete(peerId);
+              renderSidebarList();
+              if (activeChat?.type === 'direct' && activeChat.id === peerId) renderActiveHeader();
+            }, 5000);
+            typingPeers.set(peerId, timeout);
+          }
+          renderSidebarList();
+          if (activeChat?.type === 'direct' && activeChat.id === peerId) renderActiveHeader();
+        });
+
+        eventSource.addEventListener('key.updated', async (evt) => {
+          const data = JSON.parse(evt.data);
+          const peer = contacts.find((c) => c.id === data.userId);
+          if (peer) {
+            peer.hasE2eeKey = true;
+            peer.publicKey = data.publicKey;
+            peer.keyFingerprint = data.fingerprint;
+            renderSidebarList();
+            if (activeChat?.type === 'direct' && activeChat.id === peer.id) {
+              renderActiveHeader();
+              await renderMessages(false);
+            }
+          }
+        });
+
+        // Group SSE events
+        eventSource.addEventListener('group.created', (evt) => {
+          const g = JSON.parse(evt.data);
+          upsertGroup(g);
+          renderSidebarList();
+        });
+
+        eventSource.addEventListener('group.updated', (evt) => {
+          const g = JSON.parse(evt.data);
+          upsertGroup(g);
+          renderSidebarList();
+          if (activeChat?.type === 'group' && activeChat.id === g.id) {
+            renderActiveHeader();
+            if (document.getElementById('groupInfoModal').classList.contains('open')) {
+              renderGroupInfoModalContent();
+            }
+          }
+        });
+
+        eventSource.addEventListener('group.removed', (evt) => {
+          const data = JSON.parse(evt.data);
+          groups = groups.filter((g) => g.id !== data.groupId);
+          messagesByGroup.delete(data.groupId);
+          if (activeChat?.type === 'group' && activeChat.id === data.groupId) {
+            closeModal('groupInfoModal');
+            closeActiveChat();
+          }
+          renderSidebarList();
+        });
+
+        eventSource.addEventListener('group.message.new', async (evt) => {
+          const msg = JSON.parse(evt.data);
+          const g = groups.find((x) => x.id === msg.groupId);
+          if (g) {
+            g.lastMessageAt = msg.createdAt;
+            g.lastSenderId = msg.senderId;
+            g.lastSenderName = msg.senderName;
+          }
+
+          if (messagesByGroup.has(msg.groupId)) {
+            appendOrUpdateGroupMessage(msg.groupId, msg);
+          }
+
+          if (activeChat?.type === 'group' && activeChat.id === msg.groupId) {
+            if (!messagesByGroup.has(msg.groupId)) messagesByGroup.set(msg.groupId, [msg]);
+            await renderMessages(true);
+            if (msg.senderId !== currentUser.id) {
+              fetch(`/api/chat/groups/${encodeURIComponent(msg.groupId)}/read`, {
+                method: 'POST',
+                credentials: 'same-origin',
+              }).catch(() => {});
+            }
+          } else if (g && msg.senderId !== currentUser.id && msg.type === 'text') {
+            g.unreadCount = (g.unreadCount || 0) + 1;
+          }
+
+          renderSidebarList();
+        });
+
+        eventSource.addEventListener('group.typing.update', (evt) => {
+          const data = JSON.parse(evt.data);
+          const gid = data.groupId;
+          const prev = typingGroups.get(gid);
+          if (prev) clearTimeout(prev.timeoutId);
+          typingGroups.delete(gid);
+
+          if (data.isTyping) {
+            const timeoutId = setTimeout(() => {
+              typingGroups.delete(gid);
+              renderSidebarList();
+              if (activeChat?.type === 'group' && activeChat.id === gid) renderActiveHeader();
+            }, 5000);
+            typingGroups.set(gid, { senderName: data.senderName, timeoutId });
+          }
+
+          renderSidebarList();
+          if (activeChat?.type === 'group' && activeChat.id === gid) renderActiveHeader();
+        });
+      }
+
+      // =====================================================
+      // Modals Helper
+      // =====================================================
+      function openModal(id) {
+        document.getElementById(id).classList.add('open');
+      }
+
+      function closeModal(id) {
+        document.getElementById(id).classList.remove('open');
+      }
+
+      // =====================================================
+      // Create Group Modal
+      // =====================================================
+      let createSelectedIds = new Set();
+
+      function renderCreateGroupMemberPicker() {
+        const q = document.getElementById('createGroupMemberSearch').value.trim().toLowerCase();
+        const container = document.getElementById('createGroupMemberList');
+        const list = contacts.filter((c) => {
+          if (!q) return true;
+          return `${c.name} ${c.username || ''} ${c.email || ''}`.toLowerCase().includes(q);
+        });
+
+        if (list.length === 0) {
+          container.innerHTML = `<div style="padding: 12px; text-align: center; color: var(--text-muted); font-size: 12px;">Tidak ada user lain ditemukan.</div>`;
+          return;
+        }
+
+        container.innerHTML = list
+          .map(
+            (c) => `
+            <label class="picker-item">
+              <input type="checkbox" value="${escapeHtml(c.id)}" ${createSelectedIds.has(c.id) ? 'checked' : ''}>
+              <span class="${c.online ? 'online-dot' : 'offline-dot'}"></span>
+              <span style="flex: 1; font-weight: 500;">${escapeHtml(c.name)}</span>
+              <span class="role-tag">${escapeHtml(c.role.replace('_', ' '))}</span>
+            </label>
+          `
+          )
+          .join('');
+      }
+
+      function openCreateGroupModal() {
+        createSelectedIds.clear();
+        document.getElementById('newGroupName').value = '';
+        document.getElementById('newGroupDesc').value = '';
+        document.getElementById('createGroupMemberSearch').value = '';
+        document.getElementById('createGroupStatus').textContent = '';
+        renderCreateGroupMemberPicker();
+        openModal('createGroupModal');
+        document.getElementById('newGroupName').focus();
+      }
+
+      // =====================================================
+      // Group Info & Multi-Admin Management Modal
+      // =====================================================
+      let addMembersSelectedIds = new Set();
+
+      function setGroupInfoStatus(msg, isError = false) {
+        const el = document.getElementById('groupInfoStatus');
+        el.textContent = msg;
+        el.className = isError ? 'status-toast error' : 'status-toast';
+      }
+
+      function renderGroupInfoModalContent() {
+        const g = getActiveGroup();
+        if (!g) return;
+
+        const contentEl = document.getElementById('groupInfoContent');
+        const footerEl = document.getElementById('groupInfoFooter');
+
+        const existingIds = new Set((g.members || []).map((m) => m.userId));
+        const availableToAdd = contacts.filter((c) => !existingIds.has(c.id));
+
+        const editBoxHtml = g.isAdmin
+          ? `
+            <div class="section-box">
+              <span class="modal-label">Pengaturan Info Grup (Admin)</span>
+              <input type="text" id="editGroupNameInput" class="modal-input" value="${escapeHtml(g.name)}" maxlength="100" placeholder="Nama grup">
+              <textarea id="editGroupDescInput" class="modal-textarea" rows="2" maxlength="300" placeholder="Deskripsi grup...">${escapeHtml(g.description || '')}</textarea>
+              <div style="display: flex; justify-content: flex-end;">
+                <button type="button" class="btn-primary" id="saveGroupInfoBtn">Simpan Info Grup</button>
+              </div>
+            </div>
+          `
+          : `
+            <div class="section-box">
+              <div style="font-size: 16px; font-weight: 600;">${escapeHtml(g.name)}</div>
+              <div style="font-size: 13px; color: var(--text-muted);">${escapeHtml(g.description || 'Tidak ada deskripsi grup.')}</div>
+            </div>
+          `;
+
+        const addMembersHtml = g.isAdmin
+          ? `
+            <div class="section-box">
+              <span class="modal-label">+ Tambah Anggota Baru (Admin)</span>
+              ${
+                availableToAdd.length === 0
+                  ? '<div style="font-size: 12px; color: var(--text-muted);">Semua user aktif sudah bergabung di grup ini.</div>'
+                  : `
+                    <div class="picker-list" id="addMembersPicker" style="max-height: 140px;">
+                      ${availableToAdd
+                        .map(
+                          (c) => `
+                          <label class="picker-item">
+                            <input type="checkbox" value="${escapeHtml(c.id)}" ${addMembersSelectedIds.has(c.id) ? 'checked' : ''}>
+                            <span class="${c.online ? 'online-dot' : 'offline-dot'}"></span>
+                            <span style="flex: 1;">${escapeHtml(c.name)}</span>
+                            <span class="role-tag">${escapeHtml(c.role.replace('_', ' '))}</span>
+                          </label>
+                        `
+                        )
+                        .join('')}
+                    </div>
+                    <div style="display: flex; justify-content: flex-end;">
+                      <button type="button" class="btn-primary" id="confirmAddMembersBtn">Tambahkan Anggota</button>
+                    </div>
+                  `
+              }
+            </div>
+          `
+          : '';
+
+        const membersHtml = (g.members || [])
+          .map((m) => {
+            const isMe = m.userId === currentUser.id;
+            const roleLabel = m.role === 'owner' ? 'Owner' : m.role === 'admin' ? 'Admin' : 'Anggota';
+
+            let actionBtns = '';
+            if (g.isAdmin && m.role !== 'owner') {
+              if (m.role === 'member') {
+                actionBtns += `<button type="button" class="btn-xs promote" data-member-action="promote" data-member-id="${escapeHtml(m.userId)}">+ Admin</button>`;
+              } else if (m.role === 'admin' && (g.isOwner || isMe)) {
+                actionBtns += `<button type="button" class="btn-xs demote" data-member-action="demote" data-member-id="${escapeHtml(m.userId)}">Cabut Admin</button>`;
+              }
+
+              const canKick = !isMe && (g.isOwner || m.role === 'member');
+              if (canKick) {
+                actionBtns += `<button type="button" class="btn-xs kick" data-member-action="kick" data-member-id="${escapeHtml(m.userId)}">Keluarkan</button>`;
+              }
+            }
+
+            return `
+              <div class="member-row">
+                <div class="member-row-left">
+                  <span class="${m.online ? 'online-dot' : 'offline-dot'}" title="${m.online ? 'Online' : 'Offline'}"></span>
+                  <div style="min-width: 0;">
+                    <div style="font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                      <span>${escapeHtml(m.name)}${isMe ? ' (Anda)' : ''}</span>
+                      <span class="role-tag ${m.role}">${roleLabel}</span>
+                    </div>
+                    <div style="font-size: 11px; color: var(--text-muted);">${m.online ? 'Online' : 'Offline'}</div>
+                  </div>
+                </div>
+                <div class="member-row-actions">${actionBtns}</div>
+              </div>
+            `;
+          })
+          .join('');
+
+        contentEl.innerHTML = `
+          ${editBoxHtml}
+          ${addMembersHtml}
+          <div>
+            <span class="modal-label">Daftar Anggota (${g.memberCount} anggota · ${g.adminCount} admin · ${g.onlineCount} online)</span>
+            <div class="member-list" id="groupMembersList">${membersHtml}</div>
+          </div>
+        `;
+
+        footerEl.innerHTML = `
+          <button type="button" class="btn-danger" id="leaveGroupBtn">Keluar Grup</button>
+          ${g.isOwner ? '<button type="button" class="btn-danger" id="deleteGroupBtn">Hapus Grup</button>' : ''}
+          <button type="button" class="btn-secondary" data-close-modal="groupInfoModal">Tutup</button>
+        `;
+      }
+
+      function openGroupInfoModal() {
+        addMembersSelectedIds.clear();
+        setGroupInfoStatus('');
+        renderGroupInfoModalContent();
+        openModal('groupInfoModal');
+      }
+
+      // =====================================================
+      // Security & Keys Modals
+      // =====================================================
+      async function showSecurityModal() {
+        if (!activeChat) return;
+        const bodyEl = document.getElementById('securityModalBody');
+
+        if (activeChat.type === 'group') {
+          const g = getActiveGroup();
+          if (!g) return;
+          bodyEl.innerHTML = `
+            <p style="margin-bottom: 10px;">
+              Grup <strong>${escapeHtml(g.name)}</strong> menggunakan enkripsi database
+              <strong>AES-256-GCM</strong> dengan AAD terikat ke ID grup (<span class="mono">${escapeHtml(g.id)}</span>).
+            </p>
+            <p>
+              Seluruh pesan anggota maupun riwayat aktivitas grup disimpan dalam bentuk ciphertext terenkripsi di database dan hanya dapat didekripsi oleh anggota grup yang terautentikasi.
+            </p>
+          `;
+          openModal('securityModal');
+          return;
+        }
+
+        const peer = getActivePeer();
+        if (!peer) return;
+        const isFullE2ee = Boolean(hasWebCrypto && myKeyPair && peer.publicKey);
+
+        if (isFullE2ee) {
+          const safetyNumber = await computeSafetyNumber(myKeyPair.fingerprint, peer.keyFingerprint);
+          bodyEl.innerHTML = `
+            <p style="margin-bottom: 12px;">
+              Obrolan Anda dengan <strong>${escapeHtml(peer.name)}</strong> menggunakan enkripsi
+              <strong>End-to-End (ECDH P-256 + HKDF-SHA256 + AES-256-GCM)</strong>.
+              Pesan dienkripsi di browser pengirim dan hanya dapat didekripsi di perangkat penerima.
+            </p>
+            <span class="modal-label">Kode Keamanan (Safety Number)</span>
+            <div class="code-box" style="margin-bottom: 12px;">${escapeHtml(safetyNumber)}</div>
+            <span class="modal-label">Fingerprint Kunci Anda</span>
+            <div class="code-box" style="margin-bottom: 10px; font-size: 12px;">${escapeHtml(myKeyPair.fingerprint)}</div>
+            <span class="modal-label">Fingerprint Kunci ${escapeHtml(peer.name)}</span>
+            <div class="code-box" style="font-size: 12px;">${escapeHtml(peer.keyFingerprint || '-')}</div>
+          `;
+        } else {
+          bodyEl.innerHTML = `
+            <p style="margin-bottom: 10px;">
+              Obrolan dengan <strong>${escapeHtml(peer.name)}</strong> saat ini menggunakan
+              <strong>Enkripsi Database AES-256-GCM</strong> karena ${
+                !hasWebCrypto
+                  ? 'browser diakses lewat HTTP non-HTTPS.'
+                  : 'kontak belum membuka halaman Chat untuk membuat kunci perangkat E2EE.'
+              }
+            </p>
+            <p>
+              Semua pesan tetap disimpan dalam bentuk terenkripsi (ciphertext + IV) di database dan akan otomatis meningkat ke
+              <strong>End-to-End Encryption</strong> penuh segera setelah kedua pihak mengaktifkan kunci E2EE.
+            </p>
+          `;
+        }
+        openModal('securityModal');
+      }
+
+      function showKeysModal() {
+        document.getElementById('myFingerprintBox').textContent =
+          myKeyPair?.fingerprint || 'Belum tersedia (memerlukan HTTPS atau localhost)';
+        document.getElementById('keysModalStatus').textContent = '';
+        openModal('keysModal');
+      }
+
+      function setKeysStatus(msg, isError = false) {
+        const el = document.getElementById('keysModalStatus');
+        el.textContent = msg;
+        el.className = isError ? 'status-toast error' : 'status-toast';
+      }
+
+      // =====================================================
+      // Event Listeners
+      // =====================================================
+      document.getElementById('contactSearch').addEventListener('input', (e) => {
+        searchQuery = e.target.value;
+        renderSidebarList();
+      });
+
+      document.querySelectorAll('.filter-tab').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.filter-tab').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          activeFilter = btn.dataset.filter;
+          renderSidebarList();
+        });
+      });
+
+      document.getElementById('contactsList').addEventListener('click', (e) => {
+        const item = e.target.closest('.contact-item');
+        if (!item) return;
+        const type = item.dataset.chatType;
+        const id = item.dataset.chatId;
+        if (type === 'group') openGroupChat(id);
+        else if (type === 'direct') openDirectChat(id);
+      });
+
+      document.getElementById('mobileBackBtn').addEventListener('click', closeActiveChat);
+      document.getElementById('openCreateGroupBtn').addEventListener('click', openCreateGroupModal);
+      document.getElementById('emptyCreateGroupBtn').addEventListener('click', openCreateGroupModal);
+      document.getElementById('groupInfoBtn').addEventListener('click', openGroupInfoModal);
+      document.getElementById('encryptionInfoBtn').addEventListener('click', showSecurityModal);
+      document.getElementById('manageKeysBtn').addEventListener('click', showKeysModal);
+
+      document.addEventListener('click', (e) => {
+        const closeBtn = e.target.closest('[data-close-modal]');
+        if (closeBtn) closeModal(closeBtn.dataset.closeModal);
+      });
+
+      document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
+        backdrop.addEventListener('click', (e) => {
+          if (e.target === backdrop) backdrop.classList.remove('open');
+        });
+      });
+
+      // Create Group events
+      document.getElementById('createGroupMemberSearch').addEventListener('input', renderCreateGroupMemberPicker);
+      document.getElementById('createGroupMemberList').addEventListener('change', (e) => {
+        if (e.target.type === 'checkbox') {
+          if (e.target.checked) createSelectedIds.add(e.target.value);
+          else createSelectedIds.delete(e.target.value);
+        }
+      });
+
+      document.getElementById('createGroupForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const statusEl = document.getElementById('createGroupStatus');
+        const submitBtn = document.getElementById('createGroupSubmitBtn');
+        const name = document.getElementById('newGroupName').value.trim();
+        const description = document.getElementById('newGroupDesc').value.trim();
+        if (!name) return;
+
+        submitBtn.disabled = true;
+        statusEl.textContent = 'Membuat grup...';
+        statusEl.className = 'status-toast';
+
+        try {
+          const res = await fetch('/api/chat/groups', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({
+              name,
+              description: description || null,
+              memberIds: Array.from(createSelectedIds),
+            }),
+          });
+          const body = await res.json();
+          if (!res.ok || !body.success) throw new Error(body.message || 'Gagal membuat grup.');
+
+          upsertGroup(body.data);
+          closeModal('createGroupModal');
+          await openGroupChat(body.data.id);
+        } catch (err) {
+          statusEl.textContent = err.message || 'Gagal membuat grup.';
+          statusEl.className = 'status-toast error';
+        } finally {
+          submitBtn.disabled = false;
+        }
+      });
+
+      // Group Info Modal delegated events
+      document.getElementById('groupInfoModal').addEventListener('change', (e) => {
+        if (e.target.closest('#addMembersPicker') && e.target.type === 'checkbox') {
+          if (e.target.checked) addMembersSelectedIds.add(e.target.value);
+          else addMembersSelectedIds.delete(e.target.value);
+        }
+      });
+
+      document.getElementById('groupInfoModal').addEventListener('click', async (e) => {
+        const g = getActiveGroup();
+        if (!g) return;
+
+        if (e.target.id === 'saveGroupInfoBtn') {
+          const name = document.getElementById('editGroupNameInput').value.trim();
+          const description = document.getElementById('editGroupDescInput').value.trim();
+          if (!name) {
+            setGroupInfoStatus('Nama grup tidak boleh kosong.', true);
+            return;
+          }
+          try {
+            const res = await fetch(`/api/chat/groups/${encodeURIComponent(g.id)}`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'same-origin',
+              body: JSON.stringify({ name, description: description || null }),
+            });
+            const body = await res.json();
+            if (!res.ok || !body.success) throw new Error(body.message || 'Gagal menyimpan info grup.');
+            upsertGroup(body.data);
+            renderSidebarList();
+            renderActiveHeader();
+            renderGroupInfoModalContent();
+            setGroupInfoStatus('Info grup berhasil diperbarui.');
+          } catch (err) {
+            setGroupInfoStatus(err.message, true);
+          }
+          return;
+        }
+
+        if (e.target.id === 'confirmAddMembersBtn') {
+          const memberIds = Array.from(addMembersSelectedIds);
+          if (memberIds.length === 0) {
+            setGroupInfoStatus('Pilih minimal 1 user untuk ditambahkan.', true);
+            return;
+          }
+          try {
+            const res = await fetch(`/api/chat/groups/${encodeURIComponent(g.id)}/members`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'same-origin',
+              body: JSON.stringify({ memberIds }),
+            });
+            const body = await res.json();
+            if (!res.ok || !body.success) throw new Error(body.message || 'Gagal menambahkan anggota.');
+            addMembersSelectedIds.clear();
+            upsertGroup(body.data);
+            renderSidebarList();
+            renderActiveHeader();
+            renderGroupInfoModalContent();
+            setGroupInfoStatus(body.message || 'Anggota berhasil ditambahkan.');
+          } catch (err) {
+            setGroupInfoStatus(err.message, true);
+          }
+          return;
+        }
+
+        const actionBtn = e.target.closest('[data-member-action]');
+        if (actionBtn) {
+          const action = actionBtn.dataset.memberAction;
+          const memberId = actionBtn.dataset.memberId;
+          try {
+            let res;
+            if (action === 'promote' || action === 'demote') {
+              res = await fetch(
+                `/api/chat/groups/${encodeURIComponent(g.id)}/members/${encodeURIComponent(memberId)}/role`,
+                {
+                  method: 'PATCH',
+                  headers: { 'Content-Type': 'application/json' },
+                  credentials: 'same-origin',
+                  body: JSON.stringify({ role: action === 'promote' ? 'admin' : 'member' }),
+                }
+              );
+            } else if (action === 'kick') {
+              if (!confirm('Keluarkan anggota ini dari grup?')) return;
+              res = await fetch(
+                `/api/chat/groups/${encodeURIComponent(g.id)}/members/${encodeURIComponent(memberId)}`,
+                { method: 'DELETE', credentials: 'same-origin' }
+              );
+            }
+            const body = await res.json();
+            if (!res.ok || !body.success) throw new Error(body.message || 'Aksi gagal.');
+            upsertGroup(body.data);
+            renderSidebarList();
+            renderActiveHeader();
+            renderGroupInfoModalContent();
+            setGroupInfoStatus(body.message || 'Berhasil diperbarui.');
+          } catch (err) {
+            setGroupInfoStatus(err.message, true);
+          }
+          return;
+        }
+
+        if (e.target.id === 'leaveGroupBtn') {
+          if (!confirm(`Keluar dari grup "${g.name}"?`)) return;
+          try {
+            const res = await fetch(`/api/chat/groups/${encodeURIComponent(g.id)}/leave`, {
+              method: 'POST',
+              credentials: 'same-origin',
+            });
+            const body = await res.json();
+            if (!res.ok || !body.success) throw new Error(body.message || 'Gagal keluar grup.');
+            groups = groups.filter((x) => x.id !== g.id);
+            messagesByGroup.delete(g.id);
+            closeModal('groupInfoModal');
+            closeActiveChat();
+          } catch (err) {
+            setGroupInfoStatus(err.message, true);
+          }
+          return;
+        }
+
+        if (e.target.id === 'deleteGroupBtn') {
+          if (!confirm(`Hapus permanen grup "${g.name}" beserta seluruh pesannya?`)) return;
+          try {
+            const res = await fetch(`/api/chat/groups/${encodeURIComponent(g.id)}`, {
+              method: 'DELETE',
+              credentials: 'same-origin',
+            });
+            const body = await res.json();
+            if (!res.ok || !body.success) throw new Error(body.message || 'Gagal menghapus grup.');
+            groups = groups.filter((x) => x.id !== g.id);
+            messagesByGroup.delete(g.id);
+            closeModal('groupInfoModal');
+            closeActiveChat();
+          } catch (err) {
+            setGroupInfoStatus(err.message, true);
+          }
+        }
+      });
+
+      // Composer events
+      const messageInput = document.getElementById('messageInput');
+      messageInput.addEventListener('input', () => {
+        messageInput.style.height = 'auto';
+        messageInput.style.height = `${Math.min(messageInput.scrollHeight, 130)}px`;
+        if (activeChat) {
+          notifyTyping(true);
+          clearTimeout(myTypingTimer);
+          myTypingTimer = setTimeout(() => notifyTyping(false), 2500);
+        }
+      });
+
+      messageInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          sendCurrentMessage();
+        }
+      });
+
+      document.getElementById('chatForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        sendCurrentMessage();
+      });
+
+      // Key Backup & Rotation events
+      document.getElementById('exportKeyBtn').addEventListener('click', () => {
+        if (!myKeyPair) {
+          setKeysStatus('Kunci E2EE tidak tersedia di browser ini.', true);
+          return;
+        }
+        const blob = new Blob(
+          [
+            JSON.stringify(
+              {
+                userId: currentUser.id,
+                publicJwk: myKeyPair.publicJwk,
+                privateJwk: myKeyPair.privateJwk,
+                exportedAt: new Date().toISOString(),
+              },
+              null,
+              2
+            ),
+          ],
+          { type: 'application/json' }
+        );
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `tsi-chat-e2ee-key-${currentUser.id}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        setKeysStatus('Kunci E2EE berhasil diekspor. Simpan file ini di tempat yang aman.');
+      });
+
+      document.getElementById('importKeyBtn').addEventListener('click', () => {
+        document.getElementById('importKeyFile').click();
+      });
+
+      document.getElementById('importKeyFile').addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const parsed = JSON.parse(await file.text());
+          if (!parsed?.publicJwk || !parsed?.privateJwk) throw new Error('Format file kunci tidak valid.');
+          localStorage.setItem(
+            getKeyStorageName(),
+            JSON.stringify({
+              publicJwk: sanitizePublicJwk(parsed.publicJwk),
+              privateJwk: parsed.privateJwk,
+              importedAt: Date.now(),
+            })
+          );
+          await loadOrCreateE2eeKeys(false);
+          document.getElementById('myFingerprintBox').textContent = myKeyPair?.fingerprint || '-';
+          setKeysStatus('Kunci E2EE berhasil diimpor dan diaktifkan!');
+          if (activeChat?.type === 'direct') await renderMessages(false);
+        } catch (err) {
+          setKeysStatus(err.message || 'Gagal mengimpor kunci.', true);
+        } finally {
+          e.target.value = '';
+        }
+      });
+
+      document.getElementById('rotateKeyBtn').addEventListener('click', async () => {
+        if (
+          !confirm(
+            'Membuat kunci baru akan membuat pesan E2EE lama yang terenkripsi dengan kunci sebelumnya tidak bisa dibaca kecuali Anda memiliki cadangan kunci lama. Lanjutkan?'
+          )
+        ) {
+          return;
+        }
+        await loadOrCreateE2eeKeys(true);
+        document.getElementById('myFingerprintBox').textContent = myKeyPair?.fingerprint || '-';
+        setKeysStatus('Kunci E2EE baru berhasil dibuat dan dipublikasikan.');
+        if (activeChat?.type === 'direct') {
+          renderActiveHeader();
+          await renderMessages(false);
+        }
+      });
+
+      async function init() {
+        currentUser = await window.initAppLayout({
+          title: 'Chat Internal',
+          subtitle: 'Chat terenkripsi & Grup Multi-Admin real-time antar sesama user',
+        });
+        if (!currentUser) return;
+
+        await loadOrCreateE2eeKeys(false);
+        try {
+          await loadContactsAndGroups();
+        } catch (err) {
+          document.getElementById('contactsList').innerHTML = `<div style="padding: 20px; text-align: center; color: #fca5a5; font-size: 13px;">${escapeHtml(err.message)}</div>`;
+        }
+        connectStream();
+
+        setInterval(() => {
+          renderSidebarList();
+          if (activeChat) renderActiveHeader();
+        }, 60_000);
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>

@@ -9,10 +9,37 @@ import {
 } from '../services/firebaseDb.js';
 import axios from 'axios';
 import fs from 'fs';
+import { assertSafeExternalUrl } from '../utils/urlSecurity.js';
+
+const MAX_REMOTE_MEDIA_BYTES = 25 * 1024 * 1024; // 25 MB
+
+async function fetchSafeRemoteMedia(url: string): Promise<Buffer> {
+  await assertSafeExternalUrl(url);
+  const res = await axios.get(url, {
+    responseType: 'arraybuffer',
+    timeout: 15000,
+    maxRedirects: 0,
+    maxContentLength: MAX_REMOTE_MEDIA_BYTES,
+    maxBodyLength: MAX_REMOTE_MEDIA_BYTES,
+  });
+  return Buffer.from(res.data);
+}
+
+function cleanupUploadedFile(mediaPath?: string): void {
+  if (!mediaPath) return;
+  try {
+    if (fs.existsSync(mediaPath)) {
+      fs.unlinkSync(mediaPath);
+    }
+  } catch (err) {
+    logger.debug({ err, mediaPath }, 'Failed to clean up temporary uploaded file');
+  }
+}
 
 export type MessageJobType = 'text' | 'image' | 'document' | 'video' | 'audio' | 'location';
 
 export interface MessageJobData {
+  userId: string;
   dbMessageId?: string | null;
   type: MessageJobType;
   to: string; // JID or normalized phone number
@@ -40,145 +67,195 @@ export const messageQueue = new Queue<MessageJobData>('whatsapp-messages', {
       delay: 5000,
     },
     removeOnComplete: {
-      count: 500, // Simpan 500 riwayat pesan sukses terakhir
+      count: 500,
     },
     removeOnFail: {
-      count: 500, // Simpan 500 riwayat pesan gagal terakhir
+      count: 500,
     },
   },
 });
 
+const userSendLocks = new Map<string, Promise<void>>();
+
+async function withUserSendLock<T>(userId: string, task: () => Promise<T>): Promise<T> {
+  const previous = userSendLocks.get(userId) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const tail = previous.then(() => gate);
+  userSendLocks.set(userId, tail);
+
+  await previous;
+  try {
+    return await task();
+  } finally {
+    release();
+    if (userSendLocks.get(userId) === tail) {
+      userSendLocks.delete(userId);
+    }
+  }
+}
+
+const workerConcurrency = Math.max(
+  1,
+  parseInt(process.env.MESSAGE_WORKER_CONCURRENCY || '10', 10) || 10
+);
+
 export const messageWorker = new Worker<MessageJobData>(
   'whatsapp-messages',
   async (job: Job<MessageJobData>) => {
-    logger.info({ jobId: job.id, type: job.data.type, to: job.data.to }, 'Processing queued WhatsApp message');
-
-    if (!whatsAppCore.isReady()) {
-      throw new Error('WhatsApp client is not ready. Message will be retried.');
+    const ownerUserId = job.data.userId;
+    if (!ownerUserId) {
+      throw new Error('Job missing owner userId; cannot send WhatsApp message.');
     }
 
-    await markMessageProcessing(job.data.dbMessageId, job.id);
+    return await withUserSendLock(ownerUserId, async () => {
+      logger.info(
+        { jobId: job.id, userId: ownerUserId, type: job.data.type, to: job.data.to },
+        'Processing queued WhatsApp message'
+      );
 
-    const { type, to, delayMs } = job.data;
-    let sentResult: any;
-
-    switch (type) {
-      case 'text': {
-        if (!job.data.text) throw new Error('Text message content is required');
-        sentResult = await whatsAppCore.sendRawMessage(to, { text: job.data.text }, { delayMs });
-        break;
+      if (!whatsAppCore.isReady(ownerUserId)) {
+        throw new Error(
+          `WhatsApp milik user ${ownerUserId} belum terhubung. Pesan akan dicoba ulang.`
+        );
       }
 
-      case 'image': {
-        let mediaBuffer: Buffer;
-        if (job.data.mediaUrl) {
-          const res = await axios.get(job.data.mediaUrl, { responseType: 'arraybuffer' });
-          mediaBuffer = Buffer.from(res.data);
-        } else if (job.data.mediaPath && fs.existsSync(job.data.mediaPath)) {
-          mediaBuffer = fs.readFileSync(job.data.mediaPath);
-        } else {
-          throw new Error('No valid image media URL or path provided');
+      await markMessageProcessing(job.data.dbMessageId, job.id);
+
+      const { type, to, delayMs } = job.data;
+      let sentResult: any;
+
+      switch (type) {
+        case 'text': {
+          if (!job.data.text) throw new Error('Text message content is required');
+          sentResult = await whatsAppCore.sendRawMessage(
+            ownerUserId,
+            to,
+            { text: job.data.text },
+            { delayMs }
+          );
+          break;
         }
 
-        sentResult = await whatsAppCore.sendRawMessage(
-          to,
-          {
-            image: mediaBuffer,
-            caption: job.data.caption || '',
-          },
-          { delayMs }
-        );
-        break;
-      }
+        case 'image': {
+          let mediaBuffer: Buffer;
+          if (job.data.mediaUrl) {
+            mediaBuffer = await fetchSafeRemoteMedia(job.data.mediaUrl);
+          } else if (job.data.mediaPath && fs.existsSync(job.data.mediaPath)) {
+            mediaBuffer = fs.readFileSync(job.data.mediaPath);
+          } else {
+            throw new Error('No valid image media URL or path provided');
+          }
 
-      case 'document': {
-        let mediaBuffer: Buffer;
-        if (job.data.mediaUrl) {
-          const res = await axios.get(job.data.mediaUrl, { responseType: 'arraybuffer' });
-          mediaBuffer = Buffer.from(res.data);
-        } else if (job.data.mediaPath && fs.existsSync(job.data.mediaPath)) {
-          mediaBuffer = fs.readFileSync(job.data.mediaPath);
-        } else {
-          throw new Error('No valid document media URL or path provided');
-        }
-
-        sentResult = await whatsAppCore.sendRawMessage(
-          to,
-          {
-            document: mediaBuffer,
-            fileName: job.data.filename || 'document.pdf',
-            mimetype: job.data.mimetype || 'application/pdf',
-            caption: job.data.caption || '',
-          },
-          { delayMs }
-        );
-        break;
-      }
-
-      case 'location': {
-        if (!job.data.location) throw new Error('Location coordinates are required');
-        sentResult = await whatsAppCore.sendRawMessage(
-          to,
-          {
-            location: {
-              degreesLatitude: job.data.location.latitude,
-              degreesLongitude: job.data.location.longitude,
-              name: job.data.location.name,
-              address: job.data.location.address,
+          sentResult = await whatsAppCore.sendRawMessage(
+            ownerUserId,
+            to,
+            {
+              image: mediaBuffer,
+              caption: job.data.caption || '',
             },
-          },
-          { delayMs }
-        );
-        break;
+            { delayMs }
+          );
+          break;
+        }
+
+        case 'document': {
+          let mediaBuffer: Buffer;
+          if (job.data.mediaUrl) {
+            mediaBuffer = await fetchSafeRemoteMedia(job.data.mediaUrl);
+          } else if (job.data.mediaPath && fs.existsSync(job.data.mediaPath)) {
+            mediaBuffer = fs.readFileSync(job.data.mediaPath);
+          } else {
+            throw new Error('No valid document media URL or path provided');
+          }
+
+          sentResult = await whatsAppCore.sendRawMessage(
+            ownerUserId,
+            to,
+            {
+              document: mediaBuffer,
+              fileName: job.data.filename || 'document.pdf',
+              mimetype: job.data.mimetype || 'application/pdf',
+              caption: job.data.caption || '',
+            },
+            { delayMs }
+          );
+          break;
+        }
+
+        case 'location': {
+          if (!job.data.location) throw new Error('Location coordinates are required');
+          sentResult = await whatsAppCore.sendRawMessage(
+            ownerUserId,
+            to,
+            {
+              location: {
+                degreesLatitude: job.data.location.latitude,
+                degreesLongitude: job.data.location.longitude,
+                name: job.data.location.name,
+                address: job.data.location.address,
+              },
+            },
+            { delayMs }
+          );
+          break;
+        }
+
+        default:
+          throw new Error(`Unsupported message job type: ${type}`);
       }
 
-      default:
-        throw new Error(`Unsupported message job type: ${type}`);
-    }
-
-    await markMessageSent(job.data.dbMessageId, sentResult?.key?.id ?? null);
-    return sentResult;
+      await markMessageSent(job.data.dbMessageId, sentResult?.key?.id ?? null);
+      return sentResult;
+    });
   },
   {
     connection: redisConnection,
-    concurrency: 1, // Memproses 1 per 1 agar teratur dan aman dari banned
-    autorun: false, // Tunggu WhatsApp terhubung sebelum memproses antrean
+    concurrency: workerConcurrency,
+    autorun: false,
   }
 );
 
 let workerStarted = false;
 
-function syncWorkerWithWhatsApp(status: string): void {
-  if (status === 'connected') {
+function syncWorkerWithWhatsApp(): void {
+  const anyReady = whatsAppCore.hasAnyReadySession();
+  if (anyReady) {
     if (!workerStarted) {
       workerStarted = true;
-      logger.info('WhatsApp connected. Starting message queue worker...');
+      logger.info('At least one WhatsApp session connected. Starting message queue worker...');
       void messageWorker.run().catch((err) => {
         logger.error({ error: err?.message || err }, 'Message worker run error');
       });
     } else if (messageWorker.isPaused()) {
-      logger.info('WhatsApp reconnected. Resuming message queue worker...');
+      logger.info('WhatsApp session reconnected. Resuming message queue worker...');
       messageWorker.resume();
     }
   } else if (workerStarted && !messageWorker.isPaused()) {
-    logger.warn({ status }, 'WhatsApp not connected. Pausing message queue worker so messages stay queued...');
+    logger.warn('No active WhatsApp sessions connected. Pausing message queue worker...');
     void messageWorker.pause();
   }
 }
 
-whatsAppCore.onConnectionChange(syncWorkerWithWhatsApp);
-if (whatsAppCore.isReady()) {
-  syncWorkerWithWhatsApp('connected');
+whatsAppCore.onConnectionChange(() => {
+  syncWorkerWithWhatsApp();
+});
+if (whatsAppCore.hasAnyReadySession()) {
+  syncWorkerWithWhatsApp();
 }
 
 messageWorker.on('completed', (job) => {
-  logger.info({ jobId: job.id, to: job.data.to }, 'Message job completed successfully');
+  cleanupUploadedFile(job.data.mediaPath);
+  logger.info({ jobId: job.id, userId: job.data.userId, to: job.data.to }, 'Message job completed successfully');
 });
 
 messageWorker.on('failed', (job, err) => {
-  logger.error({ jobId: job?.id, error: err.message }, 'Message job failed');
+  logger.error({ jobId: job?.id, userId: job?.data?.userId, error: err.message }, 'Message job failed');
   const maxAttempts = job?.opts?.attempts ?? 1;
   if (job && job.attemptsMade >= maxAttempts) {
+    cleanupUploadedFile(job.data.mediaPath);
     void markMessageFailed(job.data.dbMessageId, err.message);
   }
 });

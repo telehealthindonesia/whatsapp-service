@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Laporan Statistik Pesan - TSI WhatsApp Gateway</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/layout.css">
+  <style>
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 18px;
+      padding: 24px;
+      backdrop-filter: blur(16px);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .card-header h2 { font-size: 17px; font-weight: 600; }
+
+    .meta-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 14px 18px;
+      border-radius: 14px;
+      background: rgba(16, 185, 129, 0.08);
+      border: 1px solid rgba(16, 185, 129, 0.25);
+      font-size: 13px;
+    }
+
+    .meta-info {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+      color: #cbd5e1;
+    }
+
+    .meta-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #10b981;
+      margin-right: 6px;
+      box-shadow: 0 0 8px rgba(16, 185, 129, 0.7);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+
+    @media (max-width: 1024px) {
+      .stats-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    @media (max-width: 560px) {
+      .stats-grid { grid-template-columns: 1fr; }
+    }
+
+    .stat-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 20px;
+      backdrop-filter: blur(16px);
+    }
+
+    .stat-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 8px;
+    }
+
+    .stat-value {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+    }
+
+    .stat-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+
+    .val-total { color: #93c5fd; }
+    .val-success { color: #6ee7b7; }
+    .val-failed { color: #fca5a5; }
+    .val-rate { color: #fcd34d; }
+
+    .tabs {
+      display: inline-flex;
+      background: rgba(10, 15, 29, 0.85);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 4px;
+      gap: 4px;
+    }
+
+    .tab-btn {
+      padding: 8px 16px;
+      border-radius: 9px;
+      border: 0;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      background: linear-gradient(135deg, #25d366, #128c7e);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    input, select {
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(10, 15, 29, 0.85);
+      color: var(--text-main);
+      font-size: 13px;
+    }
+
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--accent-green);
+    }
+
+    button {
+      padding: 9px 15px;
+      border-radius: 10px;
+      border: 1px solid var(--card-border);
+      background: linear-gradient(135deg, #1f2937, #111827);
+      color: var(--text-main);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    button:hover:not(:disabled) {
+      border-color: rgba(255, 255, 255, 0.25);
+      transform: translateY(-1px);
+    }
+
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    button.primary {
+      background: linear-gradient(135deg, #25d366, #128c7e);
+      border: 0;
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .status-msg { font-size: 13px; min-height: 20px; margin-bottom: 10px; }
+    .status-msg.error { color: #fca5a5; }
+    .status-msg.success { color: #6ee7b7; }
+
+    .mono { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+    .muted { color: var(--text-muted); font-size: 12px; }
+
+    /* Bar Chart */
+    .chart-legend {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend-swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+    }
+
+    .chart-container {
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+      height: 210px;
+      padding: 16px 8px 6px;
+      overflow-x: auto;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .chart-col {
+      flex: 1;
+      min-width: 48px;
+      max-width: 84px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+
+    .chart-total {
+      font-size: 11px;
+      font-family: 'JetBrains Mono', monospace;
+      color: #cbd5e1;
+    }
+
+    .chart-bar-track {
+      width: 100%;
+      max-width: 34px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      background: rgba(255, 255, 255, 0.03);
+      border-radius: 8px 8px 4px 4px;
+      overflow: hidden;
+    }
+
+    .bar-seg {
+      width: 100%;
+      transition: height 0.25s ease;
+    }
+
+    .bar-success { background: linear-gradient(180deg, #34d399, #10b981); }
+    .bar-failed { background: linear-gradient(180deg, #f87171, #ef4444); }
+    .bar-pending { background: linear-gradient(180deg, #fbbf24, #d97706); }
+
+    .chart-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: 'JetBrains Mono', monospace;
+      white-space: nowrap;
+    }
+
+    .table-wrap { overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 12px 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      vertical-align: middle;
+    }
+
+    th {
+      color: var(--text-muted);
+      font-weight: 500;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .rate-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 140px;
+    }
+
+    .rate-bar {
+      flex: 1;
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+
+    .rate-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #10b981, #34d399);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .badge-success { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .badge-failed { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+    .badge-pending { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
+  </style>
+</head>
+<body class="app-body">
+  <div class="app-shell">
+    <aside class="app-sidebar" id="appSidebar"></aside>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="app-main">
+      <header class="app-topbar" id="appTopbar"></header>
+
+      <main class="app-content">
+        <div class="meta-bar">
+          <div class="meta-info">
+            <span><span class="meta-dot"></span><strong>Scheduler Harian Aktif</strong></span>
+            <span>Jadwal: <code id="metaCron" class="mono">-</code> (<span id="metaTz">-</span>)</span>
+            <span>Terakhir disimpan di DB: <strong id="metaLastSync">Belum pernah</strong></span>
+          </div>
+          <button id="syncNowBtn" type="button" class="primary">Sinkronkan Sekarang</button>
+        </div>
+
+        <section class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-label">Total Pesan Dikirim</div>
+            <div id="kpiTotal" class="stat-value val-total">0</div>
+            <div id="kpiPeriodNote" class="stat-sub">Pada periode terpilih</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Pesan Sukses</div>
+            <div id="kpiSuccess" class="stat-value val-success">0</div>
+            <div class="stat-sub">Status sent / delivered / read</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Pesan Gagal</div>
+            <div id="kpiFailed" class="stat-value val-failed">0</div>
+            <div class="stat-sub">Gagal setelah percobaan ulang</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Tingkat Keberhasilan</div>
+            <div id="kpiRate" class="stat-value val-rate">0%</div>
+            <div id="kpiPendingNote" class="stat-sub">Antrean/proses: 0</div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <div class="tabs" role="tablist">
+              <button id="tabDaily" type="button" class="tab-btn active" role="tab">Laporan Harian</button>
+              <button id="tabMonthly" type="button" class="tab-btn" role="tab">Laporan Bulanan</button>
+            </div>
+
+            <div class="toolbar">
+              <select id="filterScope" style="display: none;">
+                <option value="all">Semua User</option>
+                <option value="mine">Milik Saya</option>
+              </select>
+              <input id="filterMonth" type="month" title="Filter bulan (opsional)">
+              <select id="filterYear" style="display: none;">
+                <option value="">Semua Tahun</option>
+              </select>
+              <button id="clearFilterBtn" type="button">Reset Filter</button>
+              <button id="exportCsvBtn" type="button">Export CSV</button>
+              <button id="refreshBtn" type="button">Segarkan</button>
+            </div>
+          </div>
+
+          <div id="reportMessage" class="status-msg"></div>
+
+          <div style="margin-bottom: 22px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 8px;">
+              <strong id="chartTitle" style="font-size: 14px;">Grafik Pengiriman Harian</strong>
+              <div class="chart-legend">
+                <span class="legend-item"><span class="legend-swatch" style="background:#10b981"></span>Sukses</span>
+                <span class="legend-item"><span class="legend-swatch" style="background:#ef4444"></span>Gagal</span>
+                <span class="legend-item"><span class="legend-swatch" style="background:#f59e0b"></span>Antrean</span>
+              </div>
+            </div>
+            <div id="chartContainer" class="chart-container">
+              <div class="muted" style="margin: auto;">Memuat grafik...</div>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th id="thPeriod">Tanggal</th>
+                  <th>Total Dikirim</th>
+                  <th>Sukses</th>
+                  <th>Gagal</th>
+                  <th>Antrean</th>
+                  <th>Tingkat Keberhasilan</th>
+                  <th>Terakhir Diupdate</th>
+                </tr>
+              </thead>
+              <tbody id="reportTableBody">
+                <tr><td colspan="7" class="muted">Memuat data laporan...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="/assets/layout.js"></script>
+  <script>
+    let currentUser = null;
+    let activeMode = 'daily'; // 'daily' | 'monthly'
+    let cachedItems = [];
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatNumber(n) {
+      return Number(n || 0).toLocaleString('id-ID');
+    }
+
+    function formatDateTime(isoString) {
+      if (!isoString) return '-';
+      const d = new Date(isoString);
+      if (Number.isNaN(d.getTime())) return isoString;
+      return d.toLocaleString('id-ID', {
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    }
+
+    function formatPeriodLabel(period, mode) {
+      if (mode === 'monthly' && /^\d{4}-\d{2}$/.test(period)) {
+        const [y, m] = period.split('-').map(Number);
+        const d = new Date(y, m - 1, 1);
+        return d.toLocaleDateString('id-ID', { year: 'numeric', month: 'long' });
+      }
+      if (mode === 'daily' && /^\d{4}-\d{2}-\d{2}$/.test(period)) {
+        const [y, m, day] = period.split('-').map(Number);
+        const d = new Date(y, m - 1, day);
+        return d.toLocaleDateString('id-ID', {
+          weekday: 'short',
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        });
+      }
+      return period;
+    }
+
+    function setMsg(el, text, type = '') {
+      el.textContent = text;
+      el.className = `status-msg ${type}`.trim();
+    }
+
+    async function apiFetch(url, options = {}) {
+      const response = await fetch(url, {
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+        ...options,
+      });
+
+      if (response.status === 401) {
+        window.location.replace('/login');
+        throw new Error('Sesi dashboard berakhir. Silakan login kembali.');
+      }
+
+      const body = await response.json();
+      if (!response.ok || body.success !== true) {
+        const detail = Array.isArray(body.errors) && body.errors.length > 0
+          ? body.errors.map((e) => `${e.field}: ${e.message}`).join('; ')
+          : body.message;
+        throw new Error(detail || 'Permintaan gagal.');
+      }
+      return body;
+    }
+
+    function populateYearFilter() {
+      const yearSelect = document.getElementById('filterYear');
+      const currentYear = new Date().getFullYear();
+      let options = '<option value="">Semua Tahun</option>';
+      for (let y = currentYear; y >= currentYear - 4; y--) {
+        options += `<option value="${y}">${y}</option>`;
+      }
+      yearSelect.innerHTML = options;
+    }
+
+    function renderMeta(meta) {
+      if (!meta) return;
+      document.getElementById('metaCron').textContent = meta.cron || '5 0 * * *';
+      document.getElementById('metaTz').textContent = meta.timezone || 'Asia/Jakarta';
+      document.getElementById('metaLastSync').textContent = meta.lastSyncedAt
+        ? `${formatDateTime(meta.lastSyncedAt)}${meta.trigger ? ` (${meta.trigger})` : ''}`
+        : 'Belum pernah disinkronkan';
+    }
+
+    function renderSummary(summary) {
+      document.getElementById('kpiTotal').textContent = formatNumber(summary?.total || 0);
+      document.getElementById('kpiSuccess').textContent = formatNumber(summary?.success || 0);
+      document.getElementById('kpiFailed').textContent = formatNumber(summary?.failed || 0);
+      document.getElementById('kpiRate').textContent = `${Number(summary?.successRate || 0).toFixed(2)}%`;
+      document.getElementById('kpiPendingNote').textContent = `Antrean/proses: ${formatNumber(summary?.pending || 0)}`;
+      document.getElementById('kpiPeriodNote').textContent =
+        activeMode === 'daily' ? 'Akumulasi laporan harian tampil' : 'Akumulasi laporan bulanan tampil';
+    }
+
+    function renderChart(items) {
+      const container = document.getElementById('chartContainer');
+      document.getElementById('chartTitle').textContent =
+        activeMode === 'daily'
+          ? 'Grafik Pengiriman Harian (maks. 14 hari terakhir)'
+          : 'Grafik Pengiriman Bulanan (maks. 12 bulan terakhir)';
+
+      if (!items.length) {
+        container.innerHTML = '<div class="muted" style="margin: auto;">Belum ada data statistik untuk periode ini.</div>';
+        return;
+      }
+
+      const sliceLimit = activeMode === 'daily' ? 14 : 12;
+      const chartItems = [...items].slice(0, sliceLimit).reverse();
+      const maxTotal = Math.max(...chartItems.map((i) => i.total), 1);
+
+      container.innerHTML = chartItems.map((item) => {
+        const successPct = (item.success / maxTotal) * 100;
+        const failedPct = (item.failed / maxTotal) * 100;
+        const pendingPct = (item.pending / maxTotal) * 100;
+        const shortLabel = activeMode === 'daily' ? item.period.slice(5) : item.period;
+        const tooltip = `${item.period} — Total: ${item.total}, Sukses: ${item.success}, Gagal: ${item.failed}, Antrean: ${item.pending}`;
+
+        return `
+          <div class="chart-col" title="${escapeHtml(tooltip)}">
+            <div class="chart-total">${formatNumber(item.total)}</div>
+            <div class="chart-bar-track">
+              ${pendingPct > 0 ? `<div class="bar-seg bar-pending" style="height:${pendingPct}%"></div>` : ''}
+              ${failedPct > 0 ? `<div class="bar-seg bar-failed" style="height:${failedPct}%"></div>` : ''}
+              ${successPct > 0 ? `<div class="bar-seg bar-success" style="height:${successPct}%"></div>` : ''}
+            </div>
+            <div class="chart-label">${escapeHtml(shortLabel)}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderTable(items) {
+      const tbody = document.getElementById('reportTableBody');
+      document.getElementById('thPeriod').textContent = activeMode === 'daily' ? 'Tanggal' : 'Bulan';
+
+      if (!items.length) {
+        tbody.innerHTML =
+          '<tr><td colspan="7" class="muted">Belum ada data laporan tersimpan. Klik "Sinkronkan Sekarang" untuk menghitung ulang dari database pesan.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = items.map((item) => {
+        const rate = Number(item.successRate || 0);
+        return `
+          <tr>
+            <td>
+              <div style="font-weight: 600;">${escapeHtml(formatPeriodLabel(item.period, activeMode))}</div>
+              <div class="mono muted">${escapeHtml(item.period)}</div>
+            </td>
+            <td style="font-weight: 600;">${formatNumber(item.total)}</td>
+            <td><span class="badge badge-success">${formatNumber(item.success)}</span></td>
+            <td><span class="badge badge-failed">${formatNumber(item.failed)}</span></td>
+            <td><span class="badge badge-pending">${formatNumber(item.pending)}</span></td>
+            <td>
+              <div class="rate-wrap">
+                <div class="rate-bar"><div class="rate-fill" style="width:${Math.min(100, Math.max(0, rate))}%"></div></div>
+                <span class="mono">${rate.toFixed(1)}%</span>
+              </div>
+            </td>
+            <td class="muted">${formatDateTime(item.updatedAt)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function loadReports() {
+      const msgEl = document.getElementById('reportMessage');
+      setMsg(msgEl, '');
+
+      const params = new URLSearchParams();
+      const isAdmin = currentUser?.role === 'super_admin' || currentUser?.role === 'admin';
+      if (isAdmin) {
+        params.set('scope', document.getElementById('filterScope').value);
+      }
+
+      if (activeMode === 'daily') {
+        const monthVal = document.getElementById('filterMonth').value;
+        if (monthVal) params.set('month', monthVal);
+      } else {
+        const yearVal = document.getElementById('filterYear').value;
+        if (yearVal) params.set('year', yearVal);
+      }
+
+      const endpoint = activeMode === 'daily' ? '/api/reports/daily' : '/api/reports/monthly';
+      const query = params.toString() ? `?${params.toString()}` : '';
+
+      try {
+        const res = await apiFetch(`${endpoint}${query}`);
+        if (!res.firebaseEnabled) {
+          setMsg(msgEl, 'Firebase Realtime Database belum dikonfigurasi, sehingga laporan belum dapat disimpan.', 'error');
+        }
+        cachedItems = res.items || [];
+        renderMeta(res.meta);
+        renderSummary(res.summary);
+        renderChart(cachedItems);
+        renderTable(cachedItems);
+      } catch (error) {
+        setMsg(msgEl, error.message, 'error');
+        document.getElementById('reportTableBody').innerHTML =
+          '<tr><td colspan="7" class="muted">Gagal memuat laporan statistik.</td></tr>';
+      }
+    }
+
+    function setActiveMode(mode) {
+      activeMode = mode;
+      document.getElementById('tabDaily').classList.toggle('active', mode === 'daily');
+      document.getElementById('tabMonthly').classList.toggle('active', mode === 'monthly');
+      document.getElementById('filterMonth').style.display = mode === 'daily' ? 'inline-block' : 'none';
+      document.getElementById('filterYear').style.display = mode === 'monthly' ? 'inline-block' : 'none';
+      loadReports();
+    }
+
+    document.getElementById('tabDaily').addEventListener('click', () => setActiveMode('daily'));
+    document.getElementById('tabMonthly').addEventListener('click', () => setActiveMode('monthly'));
+    document.getElementById('filterScope').addEventListener('change', loadReports);
+    document.getElementById('filterMonth').addEventListener('change', loadReports);
+    document.getElementById('filterYear').addEventListener('change', loadReports);
+    document.getElementById('refreshBtn').addEventListener('click', loadReports);
+
+    document.getElementById('clearFilterBtn').addEventListener('click', () => {
+      document.getElementById('filterMonth').value = '';
+      document.getElementById('filterYear').value = '';
+      loadReports();
+    });
+
+    document.getElementById('syncNowBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('syncNowBtn');
+      const msgEl = document.getElementById('reportMessage');
+      btn.disabled = true;
+      btn.textContent = 'Menyinkronkan...';
+      setMsg(msgEl, 'Menghitung ulang laporan harian & bulanan ke database...');
+      try {
+        await apiFetch('/api/reports/sync', { method: 'POST', body: JSON.stringify({}) });
+        await loadReports();
+        setMsg(msgEl, 'Laporan harian & bulanan berhasil diperbarui dan disimpan ke database.', 'success');
+      } catch (error) {
+        setMsg(msgEl, error.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Sinkronkan Sekarang';
+      }
+    });
+
+    document.getElementById('exportCsvBtn').addEventListener('click', () => {
+      if (!cachedItems.length) {
+        alert('Belum ada data laporan untuk di-export.');
+        return;
+      }
+      const lines = [
+        'period,total,success,failed,pending,success_rate_percent,updated_at',
+        ...cachedItems.map((i) =>
+          [i.period, i.total, i.success, i.failed, i.pending, i.successRate, i.updatedAt].join(',')
+        ),
+      ];
+      const blob = new Blob([lines.join('\n') + '\n'], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `laporan-pesan-${activeMode}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    populateYearFilter();
+
+    initAppLayout({
+      title: 'Laporan Statistik Pesan',
+      subtitle: 'Statistik pengiriman pesan harian dan bulanan (total, sukses, gagal) tersimpan otomatis di database',
+    }).then((user) => {
+      currentUser = user;
+      if (currentUser) {
+        const isAdmin = currentUser.role === 'super_admin' || currentUser.role === 'admin';
+        if (isAdmin) {
+          document.getElementById('filterScope').style.display = 'inline-block';
+        }
+        if (currentUser.role === 'viewer') {
+          document.getElementById('syncNowBtn').style.display = 'none';
+        }
+      }
+      loadReports();
+    });
+  </script>
+</body>
+</html>

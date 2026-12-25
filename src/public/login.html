@@ -53,6 +53,36 @@
       cursor: pointer;
     }
     button:disabled { opacity: .6; cursor: wait; }
+
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 22px 0 18px;
+      color: #6b7280;
+      font-size: 13px;
+    }
+    .divider::before, .divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: rgba(255, 255, 255, .1);
+    }
+
+    #googleSection {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    #googleHint {
+      font-size: 12px;
+      color: #6b7280;
+      text-align: center;
+      margin: 0;
+    }
+
     #message { min-height: 24px; margin-top: 16px; font-size: 14px; }
     #message.error { color: #fca5a5; }
     #message.success { color: #6ee7b7; }
@@ -61,10 +91,17 @@
 <body>
   <main>
     <h1>TSI WhatsApp Gateway</h1>
-    <p>Masuk dengan username dan password admin untuk mengakses dashboard.</p>
+    <p>Masuk dengan akun Google terdaftar atau username &amp; password untuk mengakses dashboard.</p>
+
+    <div id="googleSection" style="margin-top: 18px;">
+      <div id="googleButtonContainer"></div>
+      <p id="googleHint"></p>
+    </div>
+
+    <div class="divider">atau masuk dengan akun lokal</div>
 
     <form id="loginForm">
-      <label for="username">Username</label>
+      <label for="username">Username atau Email</label>
       <input id="username" name="username" type="text" autocomplete="username" required autofocus>
 
       <label for="password">Password</label>
@@ -80,6 +117,8 @@
     const message = document.getElementById('message');
     const loginForm = document.getElementById('loginForm');
     const loginButton = document.getElementById('loginButton');
+    const googleButtonContainer = document.getElementById('googleButtonContainer');
+    const googleHint = document.getElementById('googleHint');
 
     function showMessage(text, type) {
       message.textContent = text;
@@ -94,12 +133,73 @@
       return body;
     }
 
+    async function handleGoogleCredential(response) {
+      if (!response || !response.credential) {
+        showMessage('Token Google tidak diterima.', 'error');
+        return;
+      }
+
+      showMessage('Memverifikasi akun Google...', '');
+      try {
+        await readResponse(await fetch('/api/auth/google', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ credential: response.credential })
+        }));
+        showMessage('Login Google berhasil! Mengalihkan...', 'success');
+        window.location.replace('/');
+      } catch (error) {
+        showMessage(error.message, 'error');
+      }
+    }
+
+    function initGoogleSignIn(clientId) {
+      if (!clientId) {
+        googleHint.textContent = 'Login Google belum dikonfigurasi (set GOOGLE_CLIENT_ID di .env).';
+        return;
+      }
+
+      const script = document.createElement('script');
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.defer = true;
+      script.onload = () => {
+        if (!window.google || !window.google.accounts || !window.google.accounts.id) {
+          googleHint.textContent = 'Gagal memuat Google Sign-In.';
+          return;
+        }
+        window.google.accounts.id.initialize({
+          client_id: clientId,
+          callback: handleGoogleCredential,
+        });
+        window.google.accounts.id.renderButton(googleButtonContainer, {
+          theme: 'filled_black',
+          size: 'large',
+          shape: 'rectangular',
+          text: 'signin_with',
+          width: 350,
+          locale: 'id',
+        });
+      };
+      script.onerror = () => {
+        googleHint.textContent = 'Tidak dapat terhubung ke layanan Google Sign-In.';
+      };
+      document.head.appendChild(script);
+    }
+
     fetch('/api/auth/session', { credentials: 'same-origin' })
       .then(readResponse)
       .then((body) => {
-        if (body.authenticated) window.location.replace('/');
+        if (body.authenticated) {
+          window.location.replace('/');
+          return;
+        }
+        initGoogleSignIn(body.googleClientId);
       })
-      .catch(() => {});
+      .catch(() => {
+        googleHint.textContent = 'Gagal memeriksa konfigurasi login Google.';
+      });
 
     loginForm.addEventListener('submit', async (event) => {
       event.preventDefault();

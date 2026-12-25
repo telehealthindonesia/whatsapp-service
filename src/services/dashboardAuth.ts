@@ -5,11 +5,21 @@ import type { NextFunction, Request, Response as ExpressResponse } from 'express
 import { z } from 'zod';
 import { config } from '../config/env.js';
 import { logger } from '../utils/logger.js';
+import { redisConnection } from '../queues/redis.js';
+import {
+  authenticateGoogleUser,
+  authenticateLocalDbUser,
+  type UserRole,
+} from './userService.js';
 
 const SESSION_COOKIE = 'tsi_dashboard_session';
+const SESSION_REDIS_PREFIX = 'tsi:dashboard:session:';
+const USER_SESSIONS_REDIS_PREFIX = 'tsi:dashboard:user_sessions:';
+const LOGIN_RL_REDIS_PREFIX = 'tsi:ratelimit:login:';
 const SESSION_TTL_SECONDS = 12 * 60 * 60;
 const LOGIN_MAX_ATTEMPTS = 5;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_WINDOW_SECONDS = Math.ceil(LOGIN_WINDOW_MS / 1000);
 const credentialsPath = path.join(config.sessionDir, 'dashboard-auth.json');
 
 const storedCredentialsSchema = z.object({
@@ -19,6 +29,35 @@ const storedCredentialsSchema = z.object({
 });
 
 type StoredCredentials = z.infer<typeof storedCredentialsSchema>;
+
+export type SessionRole = 'super_admin' | UserRole;
+
+export function isAdminRole(role?: string | null): boolean {
+  return role === 'super_admin' || role === 'admin';
+}
+
+export interface DashboardSessionUser {
+  id: string;
+  username: string;
+  name: string;
+  email: string | null;
+  role: SessionRole;
+  avatarUrl: string | null;
+  authMethod: 'local' | 'google' | 'env';
+}
+
+interface DashboardSessionEntry {
+  expiresAt: number;
+  user: DashboardSessionUser;
+}
+
+declare global {
+  namespace Express {
+    interface Request {
+      dashboardUser?: DashboardSessionUser;
+    }
+  }
+}
 
 export class DashboardAuthError extends Error {
   constructor(
@@ -67,18 +106,29 @@ function loadCredentials(): { creds: StoredCredentials; source: 'file' | 'env' }
 
 let activeCredentials = loadCredentials();
 
-const sessions = new Map<string, number>();
+const sessions = new Map<string, DashboardSessionEntry>();
 const failedLoginAttempts = new Map<string, number[]>();
 
 function getClientKey(req: Request): string {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.trim()) {
-    return forwarded.split(',')[0].trim();
-  }
+  // Gunakan req.ip yang menghormati setting Express 'trust proxy' (tidak mempercayai header X-Forwarded-For mentah)
   return req.ip || req.socket.remoteAddress || 'unknown';
 }
 
-function checkRateLimit(clientKey: string): void {
+async function checkRateLimit(clientKey: string): Promise<void> {
+  try {
+    const countRaw = await redisConnection.get(`${LOGIN_RL_REDIS_PREFIX}${clientKey}`);
+    if (countRaw && Number(countRaw) >= LOGIN_MAX_ATTEMPTS) {
+      throw new DashboardAuthError(
+        'Terlalu banyak percobaan login gagal. Coba lagi dalam 15 menit.',
+        429
+      );
+    }
+    return;
+  } catch (error) {
+    if (error instanceof DashboardAuthError) throw error;
+    // Fallback ke in-memory Map jika Redis tidak terjangkau
+  }
+
   const now = Date.now();
   const attempts = (failedLoginAttempts.get(clientKey) || []).filter(
     (ts) => now - ts < LOGIN_WINDOW_MS
@@ -93,7 +143,18 @@ function checkRateLimit(clientKey: string): void {
   }
 }
 
-function recordFailedAttempt(clientKey: string): void {
+async function recordFailedAttempt(clientKey: string): Promise<void> {
+  try {
+    const key = `${LOGIN_RL_REDIS_PREFIX}${clientKey}`;
+    const count = await redisConnection.incr(key);
+    if (count === 1) {
+      await redisConnection.expire(key, LOGIN_WINDOW_SECONDS);
+    }
+    return;
+  } catch {
+    // Fallback ke in-memory Map
+  }
+
   const now = Date.now();
   const attempts = (failedLoginAttempts.get(clientKey) || []).filter(
     (ts) => now - ts < LOGIN_WINDOW_MS
@@ -102,8 +163,13 @@ function recordFailedAttempt(clientKey: string): void {
   failedLoginAttempts.set(clientKey, attempts);
 }
 
-function clearFailedAttempts(clientKey: string): void {
+async function clearFailedAttempts(clientKey: string): Promise<void> {
   failedLoginAttempts.delete(clientKey);
+  try {
+    await redisConnection.del(`${LOGIN_RL_REDIS_PREFIX}${clientKey}`);
+  } catch {
+    // ignore
+  }
 }
 
 function safeCompareStrings(a: string, b: string): boolean {
@@ -136,64 +202,264 @@ function getCookieValue(req: Request, name: string): string | undefined {
   return undefined;
 }
 
-export function hasDashboardSession(req: Request): boolean {
+export async function getDashboardSession(req: Request): Promise<DashboardSessionUser | null> {
   const token = getCookieValue(req, SESSION_COOKIE);
   if (!token) {
-    return false;
+    return null;
   }
 
-  const expiresAt = sessions.get(token);
-  if (!expiresAt) {
-    return false;
+  const cached = sessions.get(token);
+  if (cached) {
+    if (cached.expiresAt <= Date.now()) {
+      sessions.delete(token);
+      return null;
+    }
+    return cached.user;
   }
 
-  if (expiresAt <= Date.now()) {
-    sessions.delete(token);
-    return false;
+  // Fallback ke Redis agar sesi tetap bertahan setelah container restart
+  try {
+    const raw = await redisConnection.get(`${SESSION_REDIS_PREFIX}${token}`);
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw) as DashboardSessionEntry;
+    if (!parsed?.user || !parsed.expiresAt || parsed.expiresAt <= Date.now()) {
+      void redisConnection.del(`${SESSION_REDIS_PREFIX}${token}`).catch(() => {});
+      return null;
+    }
+    sessions.set(token, parsed);
+    return parsed.user;
+  } catch (error) {
+    logger.warn(
+      { error: error instanceof Error ? error.message : error },
+      'Failed to load dashboard session from Redis'
+    );
+    return null;
   }
-
-  return true;
 }
 
-export function requireDashboardSession(
+export async function hasDashboardSession(req: Request): Promise<boolean> {
+  return (await getDashboardSession(req)) !== null;
+}
+
+export async function requireDashboardSession(
+  req: Request,
+  res: ExpressResponse,
+  next: NextFunction
+): Promise<void> {
+  const user = await getDashboardSession(req);
+  if (!user) {
+    res.status(401).json({ success: false, message: 'Dashboard login required.' });
+    return;
+  }
+
+  req.dashboardUser = user;
+  next();
+}
+
+export async function requireAdminSession(
+  req: Request,
+  res: ExpressResponse,
+  next: NextFunction
+): Promise<void> {
+  const user = await getDashboardSession(req);
+  if (!user) {
+    res.status(401).json({ success: false, message: 'Dashboard login required.' });
+    return;
+  }
+
+  if (!isAdminRole(user.role)) {
+    res.status(403).json({
+      success: false,
+      message: 'Forbidden: Hanya Super Admin atau Admin yang dapat mengakses fitur ini.',
+    });
+    return;
+  }
+
+  req.dashboardUser = user;
+  next();
+}
+
+export async function requireSuperAdminSession(
+  req: Request,
+  res: ExpressResponse,
+  next: NextFunction
+): Promise<void> {
+  const user = await getDashboardSession(req);
+  if (!user) {
+    res.status(401).json({ success: false, message: 'Dashboard login required.' });
+    return;
+  }
+
+  if (user.role !== 'super_admin') {
+    res.status(403).json({
+      success: false,
+      message: 'Forbidden: Hanya Super Admin yang dapat mengakses pengaturan ini.',
+    });
+    return;
+  }
+
+  req.dashboardUser = user;
+  next();
+}
+
+export function requireWriteRole(
   req: Request,
   res: ExpressResponse,
   next: NextFunction
 ): void {
-  if (!hasDashboardSession(req)) {
-    res.status(401).json({ success: false, message: 'Dashboard login required.' });
+  // Request via API Key diizinkan (sudah tervalidasi oleh apiKeyAuth)
+  if (req.apiKey) {
+    next();
+    return;
+  }
+
+  if (req.dashboardUser?.role === 'viewer') {
+    res.status(403).json({
+      success: false,
+      message: 'Forbidden: Role viewer hanya memiliki akses baca (read-only).',
+    });
     return;
   }
 
   next();
 }
 
-export function verifyDashboardLogin(req: Request, username: string, password: string): void {
+export async function verifyDashboardLogin(
+  req: Request,
+  username: string,
+  password: string
+): Promise<DashboardSessionUser> {
   const clientKey = getClientKey(req);
-  checkRateLimit(clientKey);
+  await checkRateLimit(clientKey);
 
+  // 1. Cek default Super Admin dari .env (atau override dashboard-auth.json)
   const usernameMatches = safeCompareStrings(username.trim(), activeCredentials.creds.username);
   const passwordMatches = verifyPasswordAgainstActive(password);
 
-  if (!usernameMatches || !passwordMatches) {
-    recordFailedAttempt(clientKey);
-    throw new DashboardAuthError('Username atau password salah.', 401);
+  if (usernameMatches && passwordMatches) {
+    await clearFailedAttempts(clientKey);
+    return {
+      id: 'super_admin',
+      username: activeCredentials.creds.username,
+      name: 'Super Admin',
+      email: null,
+      role: 'super_admin',
+      avatarUrl: null,
+      authMethod: 'env',
+    };
   }
 
-  clearFailedAttempts(clientKey);
+  // 2. Cek user dinamis di Firebase DB (via username atau email)
+  try {
+    const dbUser = await authenticateLocalDbUser(username, password);
+    if (dbUser) {
+      await clearFailedAttempts(clientKey);
+      return {
+        id: dbUser.id,
+        username: dbUser.username || dbUser.email,
+        name: dbUser.name,
+        email: dbUser.email,
+        role: dbUser.role,
+        avatarUrl: dbUser.avatar_url,
+        authMethod: 'local',
+      };
+    }
+  } catch (error) {
+    await recordFailedAttempt(clientKey);
+    throw error;
+  }
+
+  await recordFailedAttempt(clientKey);
+  throw new DashboardAuthError('Username atau password salah.', 401);
 }
 
-export function createDashboardSession(): { token: string; maxAgeSeconds: number } {
+export async function verifyGoogleLogin(
+  req: Request,
+  credential: string
+): Promise<DashboardSessionUser> {
+  const clientKey = getClientKey(req);
+  await checkRateLimit(clientKey);
+
+  try {
+    const dbUser = await authenticateGoogleUser(credential);
+    await clearFailedAttempts(clientKey);
+    return {
+      id: dbUser.id,
+      username: dbUser.username || dbUser.email,
+      name: dbUser.name,
+      email: dbUser.email,
+      role: dbUser.role,
+      avatarUrl: dbUser.avatar_url,
+      authMethod: 'google',
+    };
+  } catch (error) {
+    await recordFailedAttempt(clientKey);
+    throw error;
+  }
+}
+
+export async function createDashboardSession(user: DashboardSessionUser): Promise<{
+  token: string;
+  maxAgeSeconds: number;
+}> {
   const now = Date.now();
-  for (const [sessionToken, expiresAt] of sessions) {
-    if (expiresAt <= now) {
+  for (const [sessionToken, entry] of sessions) {
+    if (entry.expiresAt <= now) {
       sessions.delete(sessionToken);
     }
   }
 
   const token = randomBytes(32).toString('base64url');
-  sessions.set(token, now + SESSION_TTL_SECONDS * 1000);
+  const entry: DashboardSessionEntry = {
+    expiresAt: now + SESSION_TTL_SECONDS * 1000,
+    user,
+  };
+  sessions.set(token, entry);
+
+  try {
+    await redisConnection
+      .multi()
+      .set(`${SESSION_REDIS_PREFIX}${token}`, JSON.stringify(entry), 'EX', SESSION_TTL_SECONDS)
+      .sadd(`${USER_SESSIONS_REDIS_PREFIX}${user.id}`, token)
+      .expire(`${USER_SESSIONS_REDIS_PREFIX}${user.id}`, SESSION_TTL_SECONDS)
+      .exec();
+  } catch (error) {
+    logger.warn(
+      { error: error instanceof Error ? error.message : error },
+      'Failed to persist dashboard session in Redis (using in-memory fallback)'
+    );
+  }
+
   return { token, maxAgeSeconds: SESSION_TTL_SECONDS };
+}
+
+export async function revokeUserSessions(userId: string): Promise<void> {
+  // Bersihkan L1 cache di memori
+  for (const [token, entry] of sessions.entries()) {
+    if (entry.user.id === userId) {
+      sessions.delete(token);
+    }
+  }
+
+  // Bersihkan seluruh token milik user di Redis
+  try {
+    const userSetKey = `${USER_SESSIONS_REDIS_PREFIX}${userId}`;
+    const tokens = await redisConnection.smembers(userSetKey);
+    const pipeline = redisConnection.multi();
+    for (const token of tokens) {
+      pipeline.del(`${SESSION_REDIS_PREFIX}${token}`);
+    }
+    pipeline.del(userSetKey);
+    await pipeline.exec();
+    logger.info({ userId, revokedCount: tokens.length }, 'Revoked active dashboard sessions for user');
+  } catch (error) {
+    logger.warn(
+      { error: error instanceof Error ? error.message : error, userId },
+      'Failed to revoke user sessions in Redis'
+    );
+  }
 }
 
 export function getDashboardSessionCookie(token: string, maxAgeSeconds: number): string {
@@ -202,10 +468,23 @@ export function getDashboardSessionCookie(token: string, maxAgeSeconds: number):
   return `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAgeSeconds}${expires}${secure}`;
 }
 
-export function clearDashboardSession(req: Request): void {
+export async function clearDashboardSession(req: Request): Promise<void> {
   const token = getCookieValue(req, SESSION_COOKIE);
   if (token) {
+    const existing = sessions.get(token);
     sessions.delete(token);
+    try {
+      const pipeline = redisConnection.multi().del(`${SESSION_REDIS_PREFIX}${token}`);
+      if (existing?.user?.id) {
+        pipeline.srem(`${USER_SESSIONS_REDIS_PREFIX}${existing.user.id}`, token);
+      }
+      await pipeline.exec();
+    } catch (error) {
+      logger.warn(
+        { error: error instanceof Error ? error.message : error },
+        'Failed to delete dashboard session from Redis'
+      );
+    }
   }
 }
 

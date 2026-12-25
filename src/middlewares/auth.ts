@@ -1,26 +1,97 @@
 import { Request, Response, NextFunction } from 'express';
 import { config } from '../config/env.js';
-import { hasDashboardSession } from '../services/dashboardAuth.js';
+import { getDashboardSession } from '../services/dashboardAuth.js';
 import { isFirebaseEnabled } from '../services/firebaseDb.js';
 import { verifyApiKey, type PublicApiKeyRecord } from '../services/apiKeyService.js';
+import { redisConnection } from '../queues/redis.js';
 import { logger } from '../utils/logger.js';
 
 declare global {
   namespace Express {
     interface Request {
       apiKey?: PublicApiKeyRecord;
+      authOwnerUserId?: string;
     }
   }
 }
 
+const RATE_LIMIT_PREFIX = 'tsi:ratelimit:apikey:';
+
+async function checkApiKeyRateLimit(apiKeyId: string, res: Response): Promise<boolean> {
+  const limit = config.rateLimit.apiKeyMaxRequests;
+  const windowSec = config.rateLimit.apiKeyWindowSeconds;
+
+  if (limit <= 0 || windowSec <= 0) {
+    return true;
+  }
+
+  const redisKey = `${RATE_LIMIT_PREFIX}${apiKeyId}`;
+  try {
+    const count = await redisConnection.incr(redisKey);
+    if (count === 1) {
+      await redisConnection.expire(redisKey, windowSec);
+    }
+
+    let ttl = await redisConnection.ttl(redisKey);
+    if (ttl < 0) {
+      await redisConnection.expire(redisKey, windowSec);
+      ttl = windowSec;
+    }
+
+    const remaining = Math.max(0, limit - count);
+    res.setHeader('X-RateLimit-Limit', String(limit));
+    res.setHeader('X-RateLimit-Remaining', String(remaining));
+    res.setHeader('X-RateLimit-Reset', String(Math.ceil(Date.now() / 1000) + ttl));
+
+    if (count > limit) {
+      res.setHeader('Retry-After', String(ttl));
+      res.status(429).json({
+        success: false,
+        message: `Rate limit terlampaui (${limit} request per ${windowSec} detik). Coba lagi dalam ${ttl} detik.`,
+      });
+      return false;
+    }
+
+    return true;
+  } catch (error) {
+    logger.warn(
+      { error: error instanceof Error ? error.message : error, apiKeyId },
+      'API key rate limiter unavailable (Redis error); allowing request'
+    );
+    return true;
+  }
+}
+
+export function resolveRequestUserId(req: Request): string {
+  if (req.apiKey?.user_id) {
+    return req.apiKey.user_id;
+  }
+  if (req.dashboardUser?.id) {
+    return req.dashboardUser.id;
+  }
+  if (req.authOwnerUserId) {
+    return req.authOwnerUserId;
+  }
+  const err: any = new Error('Unauthorized: Tidak dapat menentukan identitas user.');
+  err.statusCode = 401;
+  throw err;
+}
+
 export async function apiKeyAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
-  if (req.path === '/health' || hasDashboardSession(req)) {
+  if (req.path === '/health') {
+    return next();
+  }
+
+  const dashboardUser = await getDashboardSession(req);
+  if (dashboardUser) {
+    req.dashboardUser = dashboardUser;
+    req.authOwnerUserId = dashboardUser.id;
     return next();
   }
 
   const authHeader = req.headers['authorization'];
   const headerKey = req.headers['x-api-key'];
-  const queryKey = req.query.apiKey as string | undefined;
+  const queryKey = config.security.allowQueryApiKey ? (req.query.apiKey as string | undefined) : undefined;
 
   let providedKey: string | undefined;
 
@@ -44,7 +115,7 @@ export async function apiKeyAuth(req: Request, res: Response, next: NextFunction
   if (isFirebaseEnabled()) {
     try {
       const result = await verifyApiKey(providedKey);
-      if (!result.valid) {
+      if (!result.valid || !result.apiKey) {
         res.status(result.statusCode || 401).json({
           success: false,
           message: result.message || 'Unauthorized: Invalid API Key.',
@@ -52,7 +123,13 @@ export async function apiKeyAuth(req: Request, res: Response, next: NextFunction
         return;
       }
 
+      const allowed = await checkApiKeyRateLimit(result.apiKey.id, res);
+      if (!allowed) {
+        return;
+      }
+
       req.apiKey = result.apiKey;
+      req.authOwnerUserId = result.apiKey.user_id;
       next();
       return;
     } catch (error) {
@@ -77,5 +154,11 @@ export async function apiKeyAuth(req: Request, res: Response, next: NextFunction
     return;
   }
 
+  const allowed = await checkApiKeyRateLimit('static_env_key', res);
+  if (!allowed) {
+    return;
+  }
+
+  req.authOwnerUserId = 'super_admin';
   next();
 }

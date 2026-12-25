@@ -1,8 +1,7 @@
-import axios from 'axios';
-import crypto from 'crypto';
 import { config } from '../config/env.js';
 import { logger } from '../utils/logger.js';
 import { getActiveWebhookTargets } from './apiKeyService.js';
+import { deliverWebhookHttp, webhookQueue, type WebhookJobData } from '../queues/webhookQueue.js';
 
 export interface WebhookPayload {
   event: 'message.received' | 'message.status' | 'connection.status';
@@ -13,69 +12,40 @@ export interface WebhookPayload {
 interface WebhookDestination {
   url: string;
   apiKeyId?: string;
-  apiKeyName?: string;
+  secret: string | null;
 }
 
-async function dispatchToDestination(
-  destination: WebhookDestination,
-  rawData: string,
-  event: WebhookPayload['event']
-): Promise<void> {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    'User-Agent': 'TSI-WhatsApp-Service/1.0',
-  };
-
-  if (destination.apiKeyId) {
-    headers['X-API-Key-Id'] = destination.apiKeyId;
-  }
-
-  if (config.webhook.secret) {
-    const signature = crypto
-      .createHmac('sha256', config.webhook.secret)
-      .update(rawData)
-      .digest('hex');
-    headers['X-Hub-Signature-256'] = signature;
-  }
-
-  try {
-    await axios.post(destination.url, rawData, {
-      headers,
-      timeout: 5000,
-    });
-
-    logger.debug(
-      { event, url: destination.url, apiKeyId: destination.apiKeyId },
-      'Webhook sent successfully'
-    );
-  } catch (error: any) {
-    logger.warn(
-      { error: error.message, url: destination.url, apiKeyId: destination.apiKeyId },
-      'Failed to send webhook notification'
-    );
-  }
-}
-
-export async function sendWebhook(payload: WebhookPayload): Promise<void> {
+export async function sendWebhook(payload: WebhookPayload, userId?: string): Promise<void> {
   const destinations: WebhookDestination[] = [];
-  const seenUrls = new Set<string>();
+  const seenKeys = new Set<string>();
 
-  const dynamicTargets = await getActiveWebhookTargets();
+  const dynamicTargets = await getActiveWebhookTargets(userId);
   for (const target of dynamicTargets) {
     const normalizedUrl = target.callbackUrl.trim();
-    if (!normalizedUrl || seenUrls.has(normalizedUrl)) continue;
-    seenUrls.add(normalizedUrl);
+    if (!normalizedUrl) continue;
+    const secret = target.webhookSecret || config.webhook.secret || null;
+    const dedupeKey = `${normalizedUrl}::${secret || ''}`;
+    if (seenKeys.has(dedupeKey)) continue;
+    seenKeys.add(dedupeKey);
+
     destinations.push({
       url: normalizedUrl,
       apiKeyId: target.apiKeyId,
-      apiKeyName: target.name,
+      secret,
     });
   }
 
   const globalUrl = config.webhook.url.trim();
-  if (globalUrl && !seenUrls.has(globalUrl)) {
-    seenUrls.add(globalUrl);
-    destinations.push({ url: globalUrl });
+  if (globalUrl) {
+    const globalSecret = config.webhook.secret || null;
+    const dedupeKey = `${globalUrl}::${globalSecret || ''}`;
+    if (!seenKeys.has(dedupeKey)) {
+      seenKeys.add(dedupeKey);
+      destinations.push({
+        url: globalUrl,
+        secret: globalSecret,
+      });
+    }
   }
 
   if (destinations.length === 0) {
@@ -83,7 +53,33 @@ export async function sendWebhook(payload: WebhookPayload): Promise<void> {
   }
 
   const rawData = JSON.stringify(payload);
+
   await Promise.allSettled(
-    destinations.map((destination) => dispatchToDestination(destination, rawData, payload.event))
+    destinations.map(async (destination) => {
+      const jobData: WebhookJobData = {
+        url: destination.url,
+        rawData,
+        event: payload.event,
+        apiKeyId: destination.apiKeyId,
+        secret: destination.secret,
+      };
+
+      try {
+        await webhookQueue.add(payload.event, jobData);
+      } catch (err) {
+        logger.warn(
+          { error: err instanceof Error ? err.message : err, url: destination.url },
+          'Failed to enqueue webhook in BullMQ; falling back to direct HTTP send'
+        );
+        try {
+          await deliverWebhookHttp(jobData);
+        } catch (httpErr: any) {
+          logger.warn(
+            { error: httpErr?.message, url: destination.url },
+            'Direct webhook fallback delivery failed'
+          );
+        }
+      }
+    })
   );
 }

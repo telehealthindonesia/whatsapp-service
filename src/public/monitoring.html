@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Monitoring - TSI WhatsApp Gateway</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/layout.css">
+  <style>
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+
+    @media (max-width: 960px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    @media (max-width: 560px) {
+      .kpi-grid { grid-template-columns: 1fr; }
+    }
+
+    .kpi-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 18px 20px;
+      backdrop-filter: blur(16px);
+    }
+
+    .kpi-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .kpi-value {
+      font-size: 28px;
+      font-weight: 700;
+      margin-top: 6px;
+    }
+
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 18px;
+      padding: 24px;
+      backdrop-filter: blur(16px);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .card-header h2 { font-size: 17px; font-weight: 600; }
+
+    button {
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--card-border);
+      background: linear-gradient(135deg, #1f2937, #111827);
+      color: var(--text-main);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    button:hover:not(:disabled) {
+      border-color: rgba(255, 255, 255, 0.25);
+      transform: translateY(-1px);
+    }
+
+    button.warning {
+      background: linear-gradient(135deg, #d97706, #92400e);
+      border: 0;
+      color: #fff;
+    }
+
+    button.danger {
+      background: linear-gradient(135deg, #ef4444, #991b1b);
+      border: 0;
+      color: #fff;
+    }
+
+    .status-msg { font-size: 13px; min-height: 20px; margin-bottom: 10px; }
+    .status-msg.error { color: #fca5a5; }
+    .status-msg.success { color: #6ee7b7; }
+
+    .table-wrap { overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 12px 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      vertical-align: middle;
+    }
+
+    th {
+      color: var(--text-muted);
+      font-weight: 500;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .mono { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+    .muted { color: var(--text-muted); font-size: 12px; }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+
+    .badge-connected, .badge-active { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .badge-qr_ready, .badge-connecting, .badge-suspend { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .badge-disconnected, .badge-revoke { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+    .badge-pending { background: rgba(59, 130, 246, 0.18); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.35); }
+
+    .row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .row-actions button { padding: 5px 10px; font-size: 12px; }
+  </style>
+</head>
+<body class="app-body">
+  <div class="app-shell">
+    <aside class="app-sidebar" id="appSidebar"></aside>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="app-main">
+      <header class="app-topbar" id="appTopbar"></header>
+
+      <main class="app-content">
+        <div id="pageMessage" class="status-msg"></div>
+
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Sesi WhatsApp Terhubung</div>
+        <div class="kpi-value" id="kpiConnected" style="color: #6ee7b7;">0</div>
+        <div class="kpi-sub" id="kpiUsersSub">Total user: 0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Antrean Pesan (BullMQ)</div>
+        <div class="kpi-value" id="kpiMsgQueue">0</div>
+        <div class="kpi-sub" id="kpiMsgSub">Terkirim: 0 | Gagal: 0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Antrean Webhook (BullMQ)</div>
+        <div class="kpi-value" id="kpiWebhookQueue">0</div>
+        <div class="kpi-sub" id="kpiWebhookSub">Sukses: 0 | Gagal: 0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">API Key Aktif</div>
+        <div class="kpi-value" id="kpiApiKeys" style="color: #93c5fd;">0</div>
+        <div class="kpi-sub" id="kpiApiKeysSub">Total: 0 | Expired: 0</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Status Sesi WhatsApp per User</h2>
+        <span class="muted">Auto-refresh setiap 10 detik</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Role</th>
+              <th>Status WA</th>
+              <th>Nomor WhatsApp</th>
+              <th>Terakhir Terhubung</th>
+              <th>Aksi Admin</th>
+            </tr>
+          </thead>
+          <tbody id="sessionsTableBody">
+            <tr><td colspan="6" class="muted">Memuat data sesi...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Aktivitas API Key Terbaru</h2>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Nama API</th>
+              <th>Pemilik</th>
+              <th>Status</th>
+              <th>Terakhir Dipakai</th>
+              <th>Callback Webhook</th>
+            </tr>
+          </thead>
+          <tbody id="apiKeysTableBody">
+            <tr><td colspan="5" class="muted">Memuat aktivitas API Key...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="/assets/layout.js"></script>
+  <script>
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatDate(isoString) {
+      if (!isoString) return '-';
+      const d = new Date(isoString);
+      if (Number.isNaN(d.getTime())) return isoString;
+      return d.toLocaleString('id-ID', {
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+    }
+
+    function setMsg(text, type = '') {
+      const el = document.getElementById('pageMessage');
+      el.textContent = text;
+      el.className = `status-msg ${type}`.trim();
+    }
+
+    async function apiFetch(url, options = {}) {
+      const response = await fetch(url, {
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+        ...options,
+      });
+
+      if (response.status === 401) {
+        window.location.replace('/login');
+        throw new Error('Sesi berakhir.');
+      }
+
+      const body = await response.json();
+      if (!response.ok || body.success !== true) {
+        throw new Error(body.message || 'Permintaan gagal.');
+      }
+      return body;
+    }
+
+    async function loadSessionRole() {
+      try {
+        const res = await apiFetch('/api/auth/session');
+        if (res.user && res.user.role !== 'super_admin') {
+          document.getElementById('navSettings').style.display = 'none';
+        }
+      } catch {}
+    }
+
+    async function loadOverview() {
+      try {
+        const res = await apiFetch('/api/monitoring/overview');
+        const d = res.data;
+
+        const sub = document.getElementById('pageSubtitle');
+        if (sub) {
+          sub.textContent =
+            `Diperbarui: ${formatDate(d.timestamp)} — Total ${d.summary.connectedSessions} nomor WhatsApp terhubung`;
+        }
+
+        document.getElementById('kpiConnected').textContent = d.summary.connectedSessions;
+        document.getElementById('kpiUsersSub').textContent =
+          `Total user: ${d.summary.totalUsers} (Pending: ${d.summary.pendingUsers})`;
+
+        const msgPending = (d.queues.messages.waiting || 0) + (d.queues.messages.active || 0) + (d.queues.messages.delayed || 0);
+        document.getElementById('kpiMsgQueue').textContent = msgPending;
+        document.getElementById('kpiMsgSub').textContent =
+          `Selesai: ${d.queues.messages.completed || 0} | Gagal: ${d.queues.messages.failed || 0}`;
+
+        const whPending = (d.queues.webhooks.waiting || 0) + (d.queues.webhooks.active || 0) + (d.queues.webhooks.delayed || 0);
+        document.getElementById('kpiWebhookQueue').textContent = whPending;
+        document.getElementById('kpiWebhookSub').textContent =
+          `Sukses: ${d.queues.webhooks.completed || 0} | Gagal: ${d.queues.webhooks.failed || 0}`;
+
+        document.getElementById('kpiApiKeys').textContent = d.apiKeys.stats.active;
+        document.getElementById('kpiApiKeysSub').textContent =
+          `Total: ${d.apiKeys.stats.total} | Expired: ${d.apiKeys.stats.expired} | Suspend: ${d.apiKeys.stats.suspend}`;
+
+        const sessionsBody = document.getElementById('sessionsTableBody');
+        sessionsBody.innerHTML = d.sessions.map((s) => `
+          <tr>
+            <td>
+              <div style="font-weight: 600;">${escapeHtml(s.name)}</div>
+              <div class="mono muted">${escapeHtml(s.email || s.userId)}</div>
+            </td>
+            <td class="mono">${escapeHtml(s.role)}</td>
+            <td><span class="badge badge-${escapeHtml(s.waStatus)}">${escapeHtml(s.waStatus)}</span></td>
+            <td>
+              ${s.waNumber ? `<div class="mono">${escapeHtml(s.waNumber)}</div><div class="muted">${escapeHtml(s.waName || '')}</div>` : '<span class="muted">Belum dipairing</span>'}
+            </td>
+            <td class="muted">${formatDate(s.lastConnectedAt)}</td>
+            <td>
+              <div class="row-actions">
+                <button type="button" class="warning" onclick="restartUserSession('${escapeHtml(s.userId)}')">Restart</button>
+                <button type="button" class="danger" onclick="logoutUserSession('${escapeHtml(s.userId)}')">Logout</button>
+              </div>
+            </td>
+          </tr>
+        `).join('');
+
+        const apiKeysBody = document.getElementById('apiKeysTableBody');
+        if (!d.apiKeys.recent.length) {
+          apiKeysBody.innerHTML = '<tr><td colspan="5" class="muted">Belum ada API Key.</td></tr>';
+        } else {
+          apiKeysBody.innerHTML = d.apiKeys.recent.map((k) => `
+            <tr>
+              <td>
+                <div style="font-weight: 600;">${escapeHtml(k.name)}</div>
+                <div class="mono muted">${escapeHtml(k.masked_key)}</div>
+              </td>
+              <td>
+                <div>${escapeHtml(k.user_name || k.user_id)}</div>
+                <div class="muted">${escapeHtml(k.user_email || '')}</div>
+              </td>
+              <td><span class="badge badge-${escapeHtml(k.status)}">${escapeHtml(k.status)}</span></td>
+              <td class="muted">${k.last_used_at ? formatDate(k.last_used_at) : 'Belum pernah dipakai'}</td>
+              <td class="mono muted" style="word-break: break-all;">${escapeHtml(k.callback_url || '-')}</td>
+            </tr>
+          `).join('');
+        }
+
+        setMsg('');
+      } catch (error) {
+        setMsg(error.message, 'error');
+      }
+    }
+
+    window.restartUserSession = async function (userId) {
+      if (!confirm(`Restart sesi WhatsApp milik "${userId}"?`)) return;
+      try {
+        const res = await apiFetch(`/api/monitoring/sessions/${encodeURIComponent(userId)}/restart`, {
+          method: 'POST',
+        });
+        setMsg(res.message, 'success');
+        setTimeout(loadOverview, 1500);
+      } catch (error) {
+        setMsg(error.message, 'error');
+      }
+    };
+
+    window.logoutUserSession = async function (userId) {
+      if (!confirm(`Logout paksa sesi WhatsApp milik "${userId}"? User harus scan ulang QR/Pairing.`)) return;
+      try {
+        const res = await apiFetch(`/api/monitoring/sessions/${encodeURIComponent(userId)}/logout`, {
+          method: 'DELETE',
+        });
+        setMsg(res.message, 'success');
+        setTimeout(loadOverview, 1500);
+      } catch (error) {
+        setMsg(error.message, 'error');
+      }
+    };
+
+    initAppLayout({
+      title: 'Monitoring Multi-User',
+      subtitle: 'Memuat ringkasan sesi WhatsApp, antrean BullMQ, dan aktivitas API Key...',
+      rightHtml: '<button id="refreshBtn" type="button">Segarkan</button>',
+    }).then(() => {
+      const btn = document.getElementById('refreshBtn');
+      if (btn) btn.addEventListener('click', loadOverview);
+      loadOverview();
+      setInterval(loadOverview, 10000);
+    });
+  </script>
+</body>
+</html>

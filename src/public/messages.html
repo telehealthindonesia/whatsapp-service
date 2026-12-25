@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Riwayat Pesan - TSI WhatsApp Gateway</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/layout.css">
+  <style>
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 18px;
+      padding: 24px;
+      backdrop-filter: blur(16px);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .card-header h2 { font-size: 17px; font-weight: 600; }
+
+    .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+    input, select {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(10, 15, 29, 0.85);
+      color: var(--text-main);
+      font-size: 13px;
+    }
+
+    button {
+      padding: 10px 15px;
+      border-radius: 10px;
+      border: 1px solid var(--card-border);
+      background: linear-gradient(135deg, #1f2937, #111827);
+      color: var(--text-main);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    button:hover { border-color: rgba(255, 255, 255, 0.25); }
+
+    .status-msg { font-size: 13px; min-height: 20px; margin-bottom: 10px; }
+    .status-msg.error { color: #fca5a5; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); vertical-align: top; }
+    th { color: var(--text-muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px; }
+
+    .mono { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+    .muted { color: var(--text-muted); font-size: 12px; }
+
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.3px; }
+    .badge-inbound { background: rgba(59, 130, 246, 0.18); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.35); }
+    .badge-outbound { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .badge-sent, .badge-delivered, .badge-read, .badge-played, .badge-received { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; }
+    .badge-queued, .badge-processing { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+    .badge-failed { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
+
+    .msg-content { max-width: 420px; white-space: pre-wrap; word-break: break-word; }
+    .error-text { color: #fca5a5; font-size: 11px; margin-top: 4px; }
+  </style>
+</head>
+<body class="app-body">
+  <div class="app-shell">
+    <aside class="app-sidebar" id="appSidebar"></aside>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="app-main">
+      <header class="app-topbar" id="appTopbar"></header>
+
+      <main class="app-content">
+        <section class="card">
+          <div class="card-header">
+            <h2>Log Pesan WhatsApp</h2>
+            <div class="toolbar">
+              <input id="phoneFilter" type="text" placeholder="Filter nomor (mis. 62812...)" style="width: 200px;">
+              <select id="directionFilter">
+                <option value="">Semua Arah</option>
+                <option value="outbound">Keluar (Outbound)</option>
+                <option value="inbound">Masuk (Inbound)</option>
+              </select>
+              <select id="statusFilter">
+                <option value="">Semua Status</option>
+                <option value="queued">queued</option>
+                <option value="processing">processing</option>
+                <option value="sent">sent</option>
+                <option value="delivered">delivered</option>
+                <option value="read">read</option>
+                <option value="received">received</option>
+                <option value="failed">failed</option>
+              </select>
+              <select id="limitSelect">
+                <option value="50">50 terakhir</option>
+                <option value="100">100 terakhir</option>
+                <option value="200">200 terakhir</option>
+              </select>
+              <button id="refreshBtn" type="button">Segarkan</button>
+            </div>
+          </div>
+
+          <div id="pageMessage" class="status-msg"></div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Waktu</th>
+                  <th>Arah</th>
+                  <th>Nomor / Kontak</th>
+                  <th>Tipe</th>
+                  <th>Isi Pesan</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="messagesTableBody">
+                <tr><td colspan="6" class="muted">Memuat riwayat pesan...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="/assets/layout.js"></script>
+  <script>
+    let allMessages = [];
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatTs(ts) {
+      if (!ts) return '-';
+      const d = new Date(ts);
+      if (Number.isNaN(d.getTime())) return '-';
+      return d.toLocaleString('id-ID', {
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+    }
+
+    async function apiFetch(url) {
+      const response = await fetch(url, { credentials: 'same-origin' });
+      if (response.status === 401) {
+        window.location.replace('/login');
+        throw new Error('Sesi berakhir.');
+      }
+      const body = await response.json();
+      if (!response.ok || body.success !== true) {
+        throw new Error(body.message || 'Gagal memuat riwayat pesan.');
+      }
+      return body;
+    }
+
+    function renderMessages() {
+      const tbody = document.getElementById('messagesTableBody');
+      const dir = document.getElementById('directionFilter').value;
+      const st = document.getElementById('statusFilter').value;
+
+      const filtered = allMessages.filter((m) => {
+        if (dir && m.direction !== dir) return false;
+        if (st && m.status !== st) return false;
+        return true;
+      });
+
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="muted">Tidak ada riwayat pesan yang cocok.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((m) => {
+        const dirLabel = m.direction === 'inbound' ? 'Masuk' : 'Keluar';
+        const errorHtml = m.errorMessage
+          ? `<div class="error-text">Error: ${escapeHtml(m.errorMessage)}</div>`
+          : '';
+        const contentText = m.content || (m.mediaUrl ? `[Media: ${m.mediaUrl}]` : '-');
+
+        return `
+          <tr>
+            <td class="muted">${formatTs(m.createdAt)}</td>
+            <td><span class="badge badge-${escapeHtml(m.direction)}">${dirLabel}</span></td>
+            <td>
+              <div class="mono">${escapeHtml(m.phone || m.remoteJid)}</div>
+              ${m.pushName ? `<div class="muted">${escapeHtml(m.pushName)}</div>` : ''}
+            </td>
+            <td class="mono">${escapeHtml(m.type || 'text')}</td>
+            <td>
+              <div class="msg-content">${escapeHtml(contentText)}</div>
+              ${errorHtml}
+            </td>
+            <td><span class="badge badge-${escapeHtml(m.status)}">${escapeHtml(m.status)}</span></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function loadHistory() {
+      const msgEl = document.getElementById('pageMessage');
+      msgEl.textContent = '';
+      msgEl.className = 'status-msg';
+
+      const phone = document.getElementById('phoneFilter').value.trim();
+      const limit = document.getElementById('limitSelect').value;
+      const params = new URLSearchParams({ limit });
+      if (phone) params.set('phone', phone);
+
+      try {
+        const res = await apiFetch(`/api/messages/history?${params.toString()}`);
+        allMessages = res.data || [];
+        renderMessages();
+      } catch (error) {
+        msgEl.textContent = error.message;
+        msgEl.className = 'status-msg error';
+      }
+    }
+
+    document.getElementById('directionFilter').addEventListener('change', renderMessages);
+    document.getElementById('statusFilter').addEventListener('change', renderMessages);
+    document.getElementById('limitSelect').addEventListener('change', loadHistory);
+    document.getElementById('refreshBtn').addEventListener('click', loadHistory);
+    document.getElementById('phoneFilter').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') loadHistory();
+    });
+
+    initAppLayout({
+      title: 'Riwayat Pesan (Chat Log)',
+      subtitle: 'Pantau pesan masuk & keluar beserta status pengiriman',
+    }).then(() => loadHistory());
+  </script>
+</body>
+</html>

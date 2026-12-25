@@ -3,6 +3,7 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import { MessageController } from '../controllers/messageController.js';
+import { requireWriteRole } from '../services/dashboardAuth.js';
 
 const uploadDir = path.resolve('./uploads');
 if (!fs.existsSync(uploadDir)) {
@@ -16,9 +17,10 @@ const upload = multer({
 
 const router = Router();
 
-router.post('/send-text', MessageController.sendText);
-router.post('/send-media', upload.single('file'), MessageController.sendMedia);
-router.post('/send-location', MessageController.sendLocation);
+router.post('/send-text', requireWriteRole, MessageController.sendText);
+router.post('/send-media', requireWriteRole, upload.single('file'), MessageController.sendMedia);
+router.post('/send-location', requireWriteRole, MessageController.sendLocation);
+router.post('/broadcast', requireWriteRole, MessageController.broadcast);
 router.get('/queue-status', MessageController.getQueueStatus);
 router.get('/history', MessageController.getHistory);
 

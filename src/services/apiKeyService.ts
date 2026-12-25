@@ -7,8 +7,12 @@ export type ApiKeyStatus = (typeof API_KEY_STATUSES)[number];
 
 export interface StoredApiKeyRecord {
   id: string;
+  user_id: string;
+  user_name: string | null;
+  user_email: string | null;
   name: string;
   callback_url: string | null;
+  webhook_secret: string | null;
   valid_to: string; // ISO-8601 timestamp
   status: ApiKeyStatus;
   key_hash: string;
@@ -22,8 +26,12 @@ export interface StoredApiKeyRecord {
 
 export interface PublicApiKeyRecord {
   id: string;
+  user_id: string;
+  user_name: string | null;
+  user_email: string | null;
   name: string;
   callback_url: string | null;
+  webhook_secret: string | null;
   valid_to: string;
   status: ApiKeyStatus;
   masked_key: string;
@@ -35,15 +43,25 @@ export interface PublicApiKeyRecord {
 }
 
 export interface CreateApiKeyInput {
+  user_id: string;
+  user_name?: string | null;
+  user_email?: string | null;
   name: string;
   callback_url?: string | null;
+  webhook_secret?: string | null;
   valid_to: string;
   status?: ApiKeyStatus;
+}
+
+export interface ApiKeyActor {
+  userId: string;
+  isAdmin: boolean;
 }
 
 export interface UpdateApiKeyInput {
   name?: string;
   callback_url?: string | null;
+  webhook_secret?: string | null;
   valid_to?: string;
   status?: ApiKeyStatus;
 }
@@ -59,6 +77,7 @@ export interface ApiKeyWebhookTarget {
   apiKeyId: string;
   name: string;
   callbackUrl: string;
+  webhookSecret: string | null;
 }
 
 export class ApiKeyError extends Error {
@@ -108,6 +127,10 @@ function generateRawApiKey(): string {
   return `tsi_${crypto.randomBytes(24).toString('hex')}`;
 }
 
+function generateWebhookSecret(): string {
+  return `whsec_${crypto.randomBytes(24).toString('hex')}`;
+}
+
 function maskKey(prefix: string, last4: string): string {
   return `${prefix}...${last4}`;
 }
@@ -131,8 +154,12 @@ export function isRecordExpired(record: Pick<StoredApiKeyRecord, 'valid_to'>, no
 function toPublicRecord(record: StoredApiKeyRecord, nowMs = Date.now()): PublicApiKeyRecord {
   return {
     id: record.id,
+    user_id: record.user_id || 'bootstrap_admin',
+    user_name: record.user_name ?? null,
+    user_email: record.user_email ?? null,
     name: record.name,
     callback_url: record.callback_url ?? null,
+    webhook_secret: record.webhook_secret ?? null,
     valid_to: record.valid_to,
     status: record.status,
     masked_key: maskKey(record.key_prefix, record.key_last4),
@@ -142,6 +169,16 @@ function toPublicRecord(record: StoredApiKeyRecord, nowMs = Date.now()): PublicA
     rotated_at: record.rotated_at ?? null,
     last_used_at: record.last_used_at ?? null,
   };
+}
+
+function assertActorAccess(record: StoredApiKeyRecord, actor?: ApiKeyActor): void {
+  if (!actor || actor.isAdmin) {
+    return;
+  }
+  const ownerId = record.user_id || 'bootstrap_admin';
+  if (ownerId !== actor.userId) {
+    throw new ApiKeyError('Forbidden: Anda tidak memiliki izin untuk mengakses API Key milik user lain.', 403);
+  }
 }
 
 export function invalidateApiKeyCache(): void {
@@ -168,8 +205,12 @@ async function loadCache(forceRefresh = false): Promise<ApiKeyCache> {
 
     const record: StoredApiKeyRecord = {
       id: val.id || child.key,
+      user_id: val.user_id || 'bootstrap_admin',
+      user_name: val.user_name ?? null,
+      user_email: val.user_email ?? null,
       name: val.name || 'Unnamed API Key',
       callback_url: val.callback_url ?? null,
+      webhook_secret: val.webhook_secret ?? null,
       valid_to: val.valid_to || new Date(0).toISOString(),
       status: API_KEY_STATUSES.includes(val.status as ApiKeyStatus)
         ? (val.status as ApiKeyStatus)
@@ -191,13 +232,19 @@ async function loadCache(forceRefresh = false): Promise<ApiKeyCache> {
   return cache;
 }
 
-export async function listApiKeys(statusFilter?: ApiKeyStatus): Promise<PublicApiKeyRecord[]> {
+export async function listApiKeys(filters?: {
+  status?: ApiKeyStatus;
+  userId?: string;
+}): Promise<PublicApiKeyRecord[]> {
   const { byId } = await loadCache(true);
   const nowMs = Date.now();
   const results: PublicApiKeyRecord[] = [];
 
   for (const record of byId.values()) {
-    if (statusFilter && record.status !== statusFilter) {
+    if (filters?.status && record.status !== filters.status) {
+      continue;
+    }
+    if (filters?.userId && (record.user_id || 'bootstrap_admin') !== filters.userId) {
       continue;
     }
     results.push(toPublicRecord(record, nowMs));
@@ -207,7 +254,7 @@ export async function listApiKeys(statusFilter?: ApiKeyStatus): Promise<PublicAp
   return results;
 }
 
-export async function getApiKeyById(id: string): Promise<PublicApiKeyRecord> {
+export async function getApiKeyById(id: string, actor?: ApiKeyActor): Promise<PublicApiKeyRecord> {
   const db = requireDb();
   const snapshot = await db.ref(`${API_KEYS_PATH}/${id}`).get();
   const record = snapshot.val() as StoredApiKeyRecord | null;
@@ -216,7 +263,9 @@ export async function getApiKeyById(id: string): Promise<PublicApiKeyRecord> {
     throw new ApiKeyError('API Key tidak ditemukan.', 404);
   }
 
-  return toPublicRecord({ ...record, id: record.id || id });
+  const normalized = { ...record, id: record.id || id, user_id: record.user_id || 'bootstrap_admin' };
+  assertActorAccess(normalized, actor);
+  return toPublicRecord(normalized);
 }
 
 export async function createApiKey(
@@ -231,11 +280,16 @@ export async function createApiKey(
   const validToIso = normalizeValidTo(input.valid_to);
   const status: ApiKeyStatus = input.status ?? 'active';
   const callbackUrl = input.callback_url?.trim() || null;
+  const webhookSecret = input.webhook_secret?.trim() || generateWebhookSecret();
 
   const record: StoredApiKeyRecord = {
     id,
+    user_id: input.user_id,
+    user_name: input.user_name ?? null,
+    user_email: input.user_email ?? null,
     name: input.name.trim(),
     callback_url: callbackUrl,
+    webhook_secret: webhookSecret,
     valid_to: validToIso,
     status,
     key_hash: keyHash,
@@ -253,7 +307,10 @@ export async function createApiKey(
   });
 
   invalidateApiKeyCache();
-  logger.info({ apiKeyId: id, name: record.name, status: record.status }, 'Dynamic API Key created');
+  logger.info(
+    { apiKeyId: id, userId: record.user_id, name: record.name, status: record.status },
+    'Dynamic API Key created'
+  );
 
   return {
     record: toPublicRecord(record),
@@ -263,7 +320,8 @@ export async function createApiKey(
 
 export async function updateApiKey(
   id: string,
-  input: UpdateApiKeyInput
+  input: UpdateApiKeyInput,
+  actor?: ApiKeyActor
 ): Promise<PublicApiKeyRecord> {
   const db = requireDb();
   const snapshot = await db.ref(`${API_KEYS_PATH}/${id}`).get();
@@ -273,14 +331,23 @@ export async function updateApiKey(
     throw new ApiKeyError('API Key tidak ditemukan.', 404);
   }
 
+  assertActorAccess(existing, actor);
+
   const updated: StoredApiKeyRecord = {
     ...existing,
     id: existing.id || id,
+    user_id: existing.user_id || 'bootstrap_admin',
+    user_name: existing.user_name ?? null,
+    user_email: existing.user_email ?? null,
     name: input.name !== undefined ? input.name.trim() : existing.name,
     callback_url:
       input.callback_url !== undefined
         ? input.callback_url?.trim() || null
         : (existing.callback_url ?? null),
+    webhook_secret:
+      input.webhook_secret !== undefined
+        ? input.webhook_secret?.trim() || generateWebhookSecret()
+        : (existing.webhook_secret ?? null),
     valid_to: input.valid_to !== undefined ? normalizeValidTo(input.valid_to) : existing.valid_to,
     status: input.status !== undefined ? input.status : existing.status,
     updated_at: new Date().toISOString(),
@@ -289,13 +356,14 @@ export async function updateApiKey(
   await db.ref(`${API_KEYS_PATH}/${id}`).set(updated);
   invalidateApiKeyCache();
 
-  logger.info({ apiKeyId: id, status: updated.status }, 'Dynamic API Key updated');
+  logger.info({ apiKeyId: id, userId: updated.user_id, status: updated.status }, 'Dynamic API Key updated');
   return toPublicRecord(updated);
 }
 
 export async function rotateApiKey(
   id: string,
-  options?: { valid_to?: string }
+  options?: { valid_to?: string },
+  actor?: ApiKeyActor
 ): Promise<{ record: PublicApiKeyRecord; api_key: string }> {
   const db = requireDb();
   const snapshot = await db.ref(`${API_KEYS_PATH}/${id}`).get();
@@ -304,6 +372,8 @@ export async function rotateApiKey(
   if (!existing) {
     throw new ApiKeyError('API Key tidak ditemukan.', 404);
   }
+
+  assertActorAccess(existing, actor);
 
   if (existing.status === 'revoke') {
     throw new ApiKeyError(
@@ -319,6 +389,9 @@ export async function rotateApiKey(
   const updated: StoredApiKeyRecord = {
     ...existing,
     id: existing.id || id,
+    user_id: existing.user_id || 'bootstrap_admin',
+    user_name: existing.user_name ?? null,
+    user_email: existing.user_email ?? null,
     valid_to: options?.valid_to ? normalizeValidTo(options.valid_to) : existing.valid_to,
     key_hash: newHash,
     key_prefix: rawKey.slice(0, 10),
@@ -339,7 +412,7 @@ export async function rotateApiKey(
   await db.ref().update(updates);
   invalidateApiKeyCache();
 
-  logger.info({ apiKeyId: id, name: updated.name }, 'Dynamic API Key rotated');
+  logger.info({ apiKeyId: id, userId: updated.user_id, name: updated.name }, 'Dynamic API Key rotated');
 
   return {
     record: toPublicRecord(updated),
@@ -347,7 +420,7 @@ export async function rotateApiKey(
   };
 }
 
-export async function deleteApiKey(id: string): Promise<void> {
+export async function deleteApiKey(id: string, actor?: ApiKeyActor): Promise<void> {
   const db = requireDb();
   const snapshot = await db.ref(`${API_KEYS_PATH}/${id}`).get();
   const existing = snapshot.val() as StoredApiKeyRecord | null;
@@ -355,6 +428,8 @@ export async function deleteApiKey(id: string): Promise<void> {
   if (!existing) {
     throw new ApiKeyError('API Key tidak ditemukan.', 404);
   }
+
+  assertActorAccess(existing, actor);
 
   const updates: Record<string, unknown> = {
     [`${API_KEYS_PATH}/${id}`]: null,
@@ -451,7 +526,7 @@ export async function verifyApiKey(rawKey: string): Promise<ApiKeyVerificationRe
   };
 }
 
-export async function getActiveWebhookTargets(): Promise<ApiKeyWebhookTarget[]> {
+export async function getActiveWebhookTargets(userId?: string): Promise<ApiKeyWebhookTarget[]> {
   const db = getFirebaseDatabase();
   if (!db) {
     return [];
@@ -466,11 +541,13 @@ export async function getActiveWebhookTargets(): Promise<ApiKeyWebhookTarget[]> 
       if (record.status !== 'active') continue;
       if (isRecordExpired(record, nowMs)) continue;
       if (!record.callback_url) continue;
+      if (userId && (record.user_id || 'super_admin') !== userId) continue;
 
       targets.push({
         apiKeyId: record.id,
         name: record.name,
         callbackUrl: record.callback_url,
+        webhookSecret: record.webhook_secret ?? null,
       });
     }
 

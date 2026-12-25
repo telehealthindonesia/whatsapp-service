@@ -18,6 +18,7 @@ export type StoredMessageStatus =
 
 export interface StoredMessageRecord {
   id?: string;
+  userId?: string | null;
   waMessageId: string | null;
   jobId: string | null;
   direction: StoredMessageDirection;
@@ -122,6 +123,7 @@ export function isFirebaseEnabled(): boolean {
 }
 
 export async function createOutboundMessage(input: {
+  userId?: string | null;
   remoteJid: string;
   type: string;
   content?: string | null;
@@ -137,6 +139,7 @@ export async function createOutboundMessage(input: {
     const now = Date.now();
     const ref = database.ref(MESSAGES_PATH).push();
     const record: Omit<StoredMessageRecord, 'id'> = {
+      userId: input.userId ?? null,
       waMessageId: null,
       jobId: input.jobId ?? null,
       direction: 'outbound',
@@ -282,6 +285,7 @@ export async function updateMessageAckStatus(
 }
 
 export async function saveInboundMessage(input: {
+  userId?: string | null;
   waMessageId?: string | null;
   remoteJid: string;
   pushName?: string | null;
@@ -296,6 +300,7 @@ export async function saveInboundMessage(input: {
     const now = Date.now();
     const ref = database.ref(MESSAGES_PATH).push();
     const record: Omit<StoredMessageRecord, 'id'> = {
+      userId: input.userId ?? null,
       waMessageId: input.waMessageId ?? null,
       jobId: null,
       direction: 'inbound',
@@ -328,13 +333,14 @@ export async function saveInboundMessage(input: {
 
 export async function getRecentMessages(
   limit = 50,
-  phone?: string
+  phone?: string,
+  userId?: string
 ): Promise<StoredMessageRecord[]> {
   const database = getDb();
   if (!database) return [];
 
   const safeLimit = Math.min(Math.max(limit, 1), 200);
-  const fetchLimit = phone ? Math.min(safeLimit * 4, 500) : safeLimit;
+  const fetchLimit = phone || userId ? Math.min(safeLimit * 4, 500) : safeLimit;
 
   const snapshot = await database
     .ref(MESSAGES_PATH)
@@ -346,6 +352,7 @@ export async function getRecentMessages(
   snapshot.forEach((child) => {
     const val = child.val() as Omit<StoredMessageRecord, 'id'> | null;
     if (!val) return;
+    if (userId && val.userId !== userId) return;
     if (phone && val.phone !== phone) return;
     items.push({ id: child.key || undefined, ...val });
   });

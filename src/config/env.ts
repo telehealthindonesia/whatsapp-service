@@ -20,6 +20,11 @@ export const config = {
         : process.env.DASHBOARD_COOKIE_SECURE === 'true',
   },
 
+  google: {
+    clientId: (process.env.GOOGLE_CLIENT_ID || '').trim(),
+    autoRegisterPending: process.env.GOOGLE_AUTO_REGISTER === 'true',
+  },
+
   redis: {
     host: process.env.REDIS_HOST || '127.0.0.1',
     port: parseInt(process.env.REDIS_PORT || '6500', 10),
@@ -38,11 +43,36 @@ export const config = {
     enableTypingSimulation: process.env.ENABLE_TYPING_SIMULATION !== 'false',
   },
 
+  rateLimit: {
+    apiKeyMaxRequests: parseInt(process.env.API_KEY_RATE_LIMIT_MAX || '60', 10),
+    apiKeyWindowSeconds: parseInt(process.env.API_KEY_RATE_LIMIT_WINDOW_SEC || '60', 10),
+  },
+
+  security: {
+    corsOrigins: (process.env.CORS_ORIGINS || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+    allowQueryApiKey:
+      process.env.ALLOW_QUERY_API_KEY === undefined
+        ? nodeEnv !== 'production'
+        : process.env.ALLOW_QUERY_API_KEY === 'true',
+  },
+
   firebase: {
     databaseUrl: (process.env.FIREBASE_DATABASE_URL || '').trim(),
     projectId: (process.env.FIREBASE_PROJECT_ID || '').trim(),
     clientEmail: (process.env.FIREBASE_CLIENT_EMAIL || '').trim(),
     privateKey: (process.env.FIREBASE_PRIVATE_KEY || '').replace(/\\n/g, '\n'),
     serviceAccountPath: (process.env.FIREBASE_SERVICE_ACCOUNT_PATH || '').trim(),
+  },
+
+  reports: {
+    cron: (process.env.REPORT_CRON || '5 0 * * *').trim(),
+    timezone: (process.env.REPORT_TIMEZONE || 'Asia/Jakarta').trim(),
+  },
+
+  chat: {
+    encryptionKey: (process.env.CHAT_ENCRYPTION_KEY || '').trim(),
   },
 };

@@ -8,67 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/layout.css">
   <style>
-    :root {
-      color-scheme: dark;
-      --bg-gradient: radial-gradient(circle at 10% 20%, rgba(16, 24, 40, 1) 0%, rgba(8, 12, 22, 1) 90.2%);
-      --card-bg: rgba(23, 32, 54, 0.72);
-      --card-border: rgba(255, 255, 255, 0.09);
-      --accent-green: #10b981;
-      --accent-amber: #f59e0b;
-      --accent-red: #ef4444;
-      --accent-blue: #3b82f6;
-      --text-main: #f3f4f6;
-      --text-muted: #9ca3af;
-    }
-
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Outfit', sans-serif; }
-
-    body {
-      min-height: 100vh;
-      background: var(--bg-gradient);
-      color: var(--text-main);
-      padding: 24px;
-    }
-
-    .page {
-      max-width: 1200px;
-      margin: 0 auto;
-      display: flex;
-      flex-direction: column;
-      gap: 24px;
-    }
-
-    header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 16px;
-      padding: 20px 26px;
-      background: var(--card-bg);
-      border: 1px solid var(--card-border);
-      border-radius: 18px;
-      backdrop-filter: blur(16px);
-    }
-
-    .brand h1 { font-size: 20px; font-weight: 600; }
-    .brand p { font-size: 13px; color: var(--text-muted); margin-top: 2px; }
-
-    nav {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      flex-wrap: wrap;
-    }
-
-    nav a {
-      color: #6ee7b7;
-      text-decoration: none;
-      font-size: 14px;
-      font-weight: 500;
-    }
-
     .card {
       background: var(--card-bg);
       border: 1px solid var(--card-border);
@@ -87,16 +28,6 @@
     }
 
     .card-header h2 { font-size: 17px; font-weight: 600; }
-
-    .form-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 14px;
-    }
-
-    @media (max-width: 768px) {
-      .form-grid { grid-template-columns: 1fr; }
-    }
 
     label {
       display: block;
@@ -156,13 +87,6 @@
       background: linear-gradient(135deg, #ef4444, #991b1b);
       border: 0;
       color: #fff;
-    }
-
-    .form-actions {
-      margin-top: 16px;
-      display: flex;
-      align-items: center;
-      gap: 12px;
     }
 
     .secret-banner {
@@ -288,6 +212,8 @@
 
     .modal {
       width: min(100%, 520px);
+      max-height: calc(100vh - 40px);
+      overflow-y: auto;
       background: #131c31;
       border: 1px solid rgba(255, 255, 255, 0.12);
       border-radius: 16px;
@@ -299,22 +225,16 @@
     .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
   </style>
 </head>
-<body>
-  <div class="page">
-    <header>
-      <div class="brand">
-        <h1>Manajemen API Key Dinamis</h1>
-        <p>Buat, rotasi, atur masa berlaku, status, dan callback webhook untuk setiap API Key</p>
-      </div>
-      <nav>
-        <a href="/">← Dashboard</a>
-        <a href="/settings">Settings</a>
-        <a href="/api-docs" target="_blank">Docs</a>
-        <button id="logoutBtn" type="button">Keluar</button>
-      </nav>
-    </header>
+<body class="app-body">
+  <div class="app-shell">
+    <aside class="app-sidebar" id="appSidebar"></aside>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
 
-    <section id="secretBanner" class="secret-banner" role="alert">
+    <div class="app-main">
+      <header class="app-topbar" id="appTopbar"></header>
+
+      <main class="app-content">
+        <section id="secretBanner" class="secret-banner" role="alert">
       <h3 id="secretTitle">API Key Baru Berhasil Dibuat</h3>
       <p>Salin dan simpan API Key ini sekarang. Demi keamanan, nilai lengkap API Key hanya ditampilkan satu kali.</p>
       <div class="secret-value-row">
@@ -326,43 +246,12 @@
 
     <section class="card">
       <div class="card-header">
-        <h2>Buat API Key Baru</h2>
-      </div>
-      <form id="createForm">
-        <div class="form-grid">
-          <div>
-            <label for="name">Nama API *</label>
-            <input id="name" name="name" type="text" placeholder="Contoh: Backend ERP / Mobile App" maxlength="120" required>
-          </div>
-          <div>
-            <label for="callback_url">Callback URL Webhook (opsional)</label>
-            <input id="callback_url" name="callback_url" type="url" placeholder="https://domain-anda.com/api/whatsapp/webhook">
-          </div>
-          <div>
-            <label for="valid_to">Berlaku Hingga (valid_to) *</label>
-            <input id="valid_to" name="valid_to" type="datetime-local" required>
-          </div>
-          <div>
-            <label for="status">Status Awal *</label>
-            <select id="status" name="status">
-              <option value="active">active</option>
-              <option value="pending">pending</option>
-              <option value="suspend">suspend</option>
-              <option value="revoke">revoke</option>
-            </select>
-          </div>
-        </div>
-        <div class="form-actions">
-          <button id="createBtn" type="submit" class="primary">+ Buat API Key</button>
-          <span id="formMessage" class="status-msg"></span>
-        </div>
-      </form>
-    </section>
-
-    <section class="card">
-      <div class="card-header">
         <h2>Daftar API Key</h2>
-        <div style="display: flex; gap: 10px; align-items: center;">
+        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+          <select id="filterScope" style="width: auto; min-width: 140px; display: none;">
+            <option value="all">Semua User</option>
+            <option value="mine">Milik Saya</option>
+          </select>
           <select id="filterStatus" style="width: auto; min-width: 140px;">
             <option value="">Semua Status</option>
             <option value="active">active</option>
@@ -371,6 +260,7 @@
             <option value="revoke">revoke</option>
           </select>
           <button id="refreshBtn" type="button">Segarkan</button>
+          <button id="openCreateModalBtn" type="button" class="primary">+ Buat API Key</button>
         </div>
       </div>
 
@@ -380,7 +270,8 @@
         <table>
           <thead>
             <tr>
-              <th>ID & Nama API</th>
+              <th>ID &amp; Nama API</th>
+              <th>Pemilik</th>
               <th>Key (Masked)</th>
               <th>Callback Webhook</th>
               <th>Berlaku Hingga</th>
@@ -390,11 +281,52 @@
             </tr>
           </thead>
           <tbody id="keysTableBody">
-            <tr><td colspan="7" class="muted">Memuat data API Key...</td></tr>
+            <tr><td colspan="8" class="muted">Memuat data API Key...</td></tr>
           </tbody>
         </table>
       </div>
     </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal Buat API Key -->
+  <div id="createModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>Buat API Key Baru</h3>
+      <form id="createForm">
+        <div class="field">
+          <label for="name">Nama API *</label>
+          <input id="name" name="name" type="text" placeholder="Contoh: Backend ERP / Mobile App" maxlength="120" required>
+        </div>
+        <div class="field">
+          <label for="callback_url">Callback URL Webhook (opsional)</label>
+          <input id="callback_url" name="callback_url" type="url" placeholder="https://domain-anda.com/api/whatsapp/webhook">
+        </div>
+        <div class="field">
+          <label for="webhook_secret">Webhook Secret (opsional, auto-generate jika kosong)</label>
+          <input id="webhook_secret" name="webhook_secret" type="text" placeholder="Kosongkan untuk dibuat otomatis (whsec_...)" minlength="8" maxlength="128">
+        </div>
+        <div class="field">
+          <label for="valid_to">Berlaku Hingga (valid_to) *</label>
+          <input id="valid_to" name="valid_to" type="datetime-local" required>
+        </div>
+        <div class="field">
+          <label for="status">Status Awal *</label>
+          <select id="status" name="status">
+            <option value="active">active</option>
+            <option value="pending">pending</option>
+            <option value="suspend">suspend</option>
+            <option value="revoke">revoke</option>
+          </select>
+        </div>
+        <div id="formMessage" class="status-msg"></div>
+        <div class="modal-actions">
+          <button id="cancelCreateBtn" type="button">Batal</button>
+          <button id="createBtn" type="submit" class="primary">+ Buat API Key</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <!-- Modal Edit API Key -->
@@ -410,6 +342,10 @@
         <div class="field">
           <label for="editCallbackUrl">Callback URL Webhook (kosongkan untuk menghapus)</label>
           <input id="editCallbackUrl" type="url" placeholder="https://domain-anda.com/api/whatsapp/webhook">
+        </div>
+        <div class="field">
+          <label for="editWebhookSecret">Webhook Secret (kosongkan untuk generate ulang)</label>
+          <input id="editWebhookSecret" type="text" minlength="8" maxlength="128" placeholder="whsec_...">
         </div>
         <div class="field">
           <label for="editValidTo">Berlaku Hingga (valid_to) *</label>
@@ -433,8 +369,10 @@
     </div>
   </div>
 
+  <script src="/assets/layout.js"></script>
   <script>
     let cachedKeys = [];
+    let currentUser = null;
 
     function toLocalDatetimeInput(isoString) {
       const d = isoString ? new Date(isoString) : new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
@@ -502,7 +440,7 @@
     function renderKeys(keys) {
       const tbody = document.getElementById('keysTableBody');
       if (!keys.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="muted">Belum ada API Key.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="muted">Belum ada API Key.</td></tr>';
         return;
       }
 
@@ -512,6 +450,12 @@
         const callbackHtml = item.callback_url
           ? `<span class="mono" style="word-break: break-all;">${escapeHtml(item.callback_url)}</span>`
           : '<span class="muted">-</span>';
+        const secretHtml = item.webhook_secret
+          ? `<div class="muted" style="margin-top:4px;">Secret: <span class="mono">${escapeHtml(item.webhook_secret.slice(0, 12))}...</span> <button type="button" style="padding:2px 6px;font-size:11px;" onclick="copyWebhookSecret('${escapeHtml(item.id)}')">Salin</button></div>`
+          : '';
+
+        const ownerName = item.user_name || item.user_id || '-';
+        const ownerEmail = item.user_email ? `<div class="muted">${escapeHtml(item.user_email)}</div>` : '';
 
         const activityLines = [
           `Dibuat: ${formatDate(item.created_at)}`,
@@ -525,8 +469,12 @@
               <div style="font-weight: 600;">${escapeHtml(item.name)}</div>
               <div class="mono muted">${escapeHtml(item.id)}</div>
             </td>
+            <td>
+              <div>${escapeHtml(ownerName)}</div>
+              ${ownerEmail}
+            </td>
             <td class="mono">${escapeHtml(item.masked_key)}</td>
-            <td>${callbackHtml}</td>
+            <td>${callbackHtml}${secretHtml}</td>
             <td>
               <div>${formatDate(item.valid_to)}</div>
               ${expiredBadge}
@@ -545,10 +493,47 @@
       }).join('');
     }
 
+    async function loadSessionInfo() {
+      try {
+        const res = await apiFetch('/api/auth/session');
+        currentUser = res.user || null;
+        if (currentUser) {
+          const isAdmin = currentUser.role === 'super_admin' || currentUser.role === 'admin';
+          const isSuperAdmin = currentUser.role === 'super_admin';
+          const roleLabel = isSuperAdmin ? 'Super Admin' : currentUser.role;
+          document.getElementById('pageSubtitle').textContent = isAdmin
+            ? `Login sebagai ${currentUser.name} (${roleLabel}) — Anda dapat mengelola API Key milik semua user`
+            : `Login sebagai ${currentUser.name} (${roleLabel}) — Kelola API Key milik akun Anda`;
+
+          if (!isAdmin) {
+            document.getElementById('navMonitoring').style.display = 'none';
+            document.getElementById('navUsers').style.display = 'none';
+          }
+          if (!isSuperAdmin) {
+            document.getElementById('navSettings').style.display = 'none';
+          }
+          if (isAdmin) {
+            document.getElementById('filterScope').style.display = 'inline-block';
+          }
+        }
+      } catch {
+        // handled by apiFetch
+      }
+    }
+
     async function loadApiKeys() {
       const listMessage = document.getElementById('listMessage');
       const statusFilter = document.getElementById('filterStatus').value;
-      const query = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : '';
+      const scopeFilter = document.getElementById('filterScope').value;
+      const params = new URLSearchParams();
+      if (statusFilter) params.set('status', statusFilter);
+      if (
+        (currentUser?.role === 'super_admin' || currentUser?.role === 'admin') &&
+        scopeFilter === 'mine'
+      ) {
+        params.set('scope', 'mine');
+      }
+      const query = params.toString() ? `?${params.toString()}` : '';
       setMsg(listMessage, '');
 
       try {
@@ -558,9 +543,28 @@
       } catch (error) {
         setMsg(listMessage, error.message, 'error');
         document.getElementById('keysTableBody').innerHTML =
-          `<tr><td colspan="7" class="muted">Gagal memuat API Key.</td></tr>`;
+          `<tr><td colspan="8" class="muted">Gagal memuat API Key.</td></tr>`;
       }
     }
+
+    function openCreateModal() {
+      document.getElementById('createForm').reset();
+      document.getElementById('valid_to').value = toLocalDatetimeInput();
+      document.getElementById('status').value = 'active';
+      setMsg(document.getElementById('formMessage'), '');
+      document.getElementById('createModal').classList.add('open');
+      document.getElementById('name').focus();
+    }
+
+    function closeCreateModal() {
+      document.getElementById('createModal').classList.remove('open');
+    }
+
+    document.getElementById('openCreateModalBtn').addEventListener('click', openCreateModal);
+    document.getElementById('cancelCreateBtn').addEventListener('click', closeCreateModal);
+    document.getElementById('createModal').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeCreateModal();
+    });
 
     document.getElementById('createForm').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -574,6 +578,7 @@
         const payload = {
           name: document.getElementById('name').value.trim(),
           callback_url: document.getElementById('callback_url').value.trim() || null,
+          webhook_secret: document.getElementById('webhook_secret').value.trim() || undefined,
           valid_to: new Date(validToVal).toISOString(),
           status: document.getElementById('status').value,
         };
@@ -583,14 +588,14 @@
           body: JSON.stringify(payload),
         });
 
-        document.getElementById('name').value = '';
-        document.getElementById('callback_url').value = '';
+        document.getElementById('createForm').reset();
         document.getElementById('valid_to').value = toLocalDatetimeInput();
         document.getElementById('status').value = 'active';
 
-        setMsg(formMsg, 'API Key berhasil dibuat.', 'success');
+        closeCreateModal();
         showSecretBanner(`API Key Baru (${res.data.name})`, res.data.api_key);
         await loadApiKeys();
+        setMsg(document.getElementById('listMessage'), 'API Key berhasil dibuat.', 'success');
       } catch (error) {
         setMsg(formMsg, error.message, 'error');
       } finally {
@@ -604,6 +609,7 @@
       document.getElementById('editId').value = item.id;
       document.getElementById('editName').value = item.name;
       document.getElementById('editCallbackUrl').value = item.callback_url || '';
+      document.getElementById('editWebhookSecret').value = item.webhook_secret || '';
       document.getElementById('editValidTo').value = toLocalDatetimeInput(item.valid_to);
       document.getElementById('editStatus').value = item.status;
       setMsg(document.getElementById('editMessage'), '');
@@ -612,6 +618,19 @@
 
     document.getElementById('cancelEditBtn').addEventListener('click', () => {
       document.getElementById('editModal').classList.remove('open');
+    });
+
+    document.getElementById('editModal').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) {
+        document.getElementById('editModal').classList.remove('open');
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeCreateModal();
+        document.getElementById('editModal').classList.remove('open');
+      }
     });
 
     document.getElementById('editForm').addEventListener('submit', async (e) => {
@@ -626,6 +645,7 @@
         const payload = {
           name: document.getElementById('editName').value.trim(),
           callback_url: document.getElementById('editCallbackUrl').value.trim() || null,
+          webhook_secret: document.getElementById('editWebhookSecret').value.trim() || null,
           valid_to: new Date(document.getElementById('editValidTo').value).toISOString(),
           status: document.getElementById('editStatus').value,
         };
@@ -643,6 +663,17 @@
         saveBtn.disabled = false;
       }
     });
+
+    window.copyWebhookSecret = async function (id) {
+      const item = cachedKeys.find((k) => k.id === id);
+      if (!item?.webhook_secret) return;
+      try {
+        await navigator.clipboard.writeText(item.webhook_secret);
+        setMsg(document.getElementById('listMessage'), `Webhook secret untuk "${item.name}" disalin.`, 'success');
+      } catch {
+        prompt('Salin Webhook Secret:', item.webhook_secret);
+      }
+    };
 
     window.handleRotate = async function (id) {
       const item = cachedKeys.find((k) => k.id === id);
@@ -700,17 +731,33 @@
       document.getElementById('secretValue').textContent = '';
     });
 
+    document.getElementById('filterScope').addEventListener('change', loadApiKeys);
     document.getElementById('filterStatus').addEventListener('change', loadApiKeys);
     document.getElementById('refreshBtn').addEventListener('click', loadApiKeys);
 
-    document.getElementById('logoutBtn').addEventListener('click', async () => {
-      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
-      window.location.replace('/login?logged_out=1');
-    });
-
     // Init default valid_to = +1 tahun
     document.getElementById('valid_to').value = toLocalDatetimeInput();
-    loadApiKeys();
+
+    initAppLayout({
+      title: 'Manajemen API Key Dinamis',
+      subtitle: 'Buat, rotasi, atur masa berlaku, status, dan callback webhook untuk API Key Anda',
+    }).then((user) => {
+      currentUser = user;
+      if (currentUser) {
+        const isAdmin = currentUser.role === 'super_admin' || currentUser.role === 'admin';
+        const roleLabel = currentUser.role === 'super_admin' ? 'Super Admin' : currentUser.role;
+        const sub = document.getElementById('pageSubtitle');
+        if (sub) {
+          sub.textContent = isAdmin
+            ? `Login sebagai ${currentUser.name} (${roleLabel}) — Anda dapat mengelola API Key milik semua user`
+            : `Login sebagai ${currentUser.name} (${roleLabel}) — Kelola API Key milik akun Anda`;
+        }
+        if (isAdmin) {
+          document.getElementById('filterScope').style.display = 'inline-block';
+        }
+      }
+      loadApiKeys();
+    });
   </script>
 </body>
 </html>

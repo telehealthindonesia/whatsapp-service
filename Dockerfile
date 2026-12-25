@@ -1,5 +1,5 @@
 # Stage 1: Build TypeScript
-FROM node:20-slim AS builder
+FROM node:22-slim AS builder
 
 WORKDIR /app
 
@@ -10,7 +10,7 @@ COPY src ./src
 RUN npm run build
 
 # Stage 2: Production Runner
-FROM node:20-slim AS runner
+FROM node:22-slim AS runner
 
 WORKDIR /app
 
@@ -23,8 +23,10 @@ COPY --from=builder /app/dist ./dist
 COPY src/public ./src/public
 COPY src/public ./dist/public
 
-# Direktori sesi dan upload
-RUN mkdir -p /app/sessions /app/uploads
+# Direktori sesi dan upload dengan hak milik non-root user (node)
+RUN mkdir -p /app/sessions /app/uploads && chown -R node:node /app
+
+USER node
 
 EXPOSE 3500
 

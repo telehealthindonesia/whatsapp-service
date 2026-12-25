@@ -33,9 +33,16 @@ services:
       - "127.0.0.1:6500:6500"
     networks:
       - tsi-network
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
     volumes:
       - redis_data:/data
-    command: redis-server --port 6500 --appendonly yes
+    command: >
+      sh -c 'if [ -n "$$REDIS_PASSWORD" ]; then
+        exec redis-server --port 6500 --appendonly yes --requirepass "$$REDIS_PASSWORD";
+      else
+        exec redis-server --port 6500 --appendonly yes;
+      fi'
 
 volumes:
   redis_data:

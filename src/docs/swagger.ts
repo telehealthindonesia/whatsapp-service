@@ -5,8 +5,9 @@ export const swaggerSpec = {
     version: '1.0.0',
     description:
       'REST API documentation untuk TSI WhatsApp Gateway Service (Baileys + BullMQ + Firebase Realtime Database).\n\n' +
-      '**Autentikasi:**\n' +
-      '- Semua endpoint `/api/*` (kecuali `/api/health` dan `/api/auth/login`) memerlukan **API Key** (`x-api-key` header, `Authorization: Bearer <API_KEY>`, atau query `?apiKey=<API_KEY>`) **atau** sesi login dashboard yang aktif.\n' +
+      '**Autentikasi & Isolasi Multi-User:**\n' +
+      '- Semua endpoint `/api/*` (kecuali `/api/health`, `/api/auth/login`, `/api/auth/google`) memerlukan **API Key** (`x-api-key` header, `Authorization: Bearer <API_KEY>`, atau query `?apiKey=<API_KEY>`) **atau** sesi login dashboard yang aktif.\n' +
+      '- Setiap user memiliki sesi pairing WhatsApp sendiri. Pengiriman pesan via API Key **hanya** menggunakan nomor WhatsApp yang dipairing oleh pemilik API Key tersebut.\n' +
       '- Jika Anda mengakses halaman ini setelah login di dashboard, cookie sesi Anda otomatis berlaku untuk tombol **Try it out**.',
   },
   servers: [
@@ -19,8 +20,11 @@ export const swaggerSpec = {
     { name: 'Health', description: 'Status kesehatan server dan koneksi WhatsApp' },
     { name: 'Session', description: 'Manajemen sesi WhatsApp (QR, Pairing Code, Restart, Logout)' },
     { name: 'Messages', description: 'Pengiriman pesan teks, media, lokasi, status antrean, dan riwayat chat' },
+    { name: 'Contacts', description: 'Manajemen daftar contact per-user (CRUD & import CSV)' },
     { name: 'API Keys', description: 'Manajemen API Key dinamis (buat, edit, rotasi, status, masa berlaku, callback webhook)' },
-    { name: 'Dashboard Auth', description: 'Autentikasi dan manajemen akun dashboard' },
+    { name: 'Users', description: 'Manajemen user dinamis di database (role, status, dan login Google OAuth)' },
+    { name: 'Monitoring', description: 'Monitoring terpusat seluruh sesi WhatsApp user, antrean BullMQ, dan aktivitas API Key (khusus admin)' },
+    { name: 'Dashboard Auth', description: 'Autentikasi (lokal & Google OAuth) dan manajemen akun dashboard' },
   ],
   components: {
     securitySchemes: {
@@ -93,8 +97,12 @@ export const swaggerSpec = {
         type: 'object',
         properties: {
           id: { type: 'string', example: 'ak_9f2a4c8e1b3d5f70' },
+          user_id: { type: 'string', example: 'usr_a1b2c3d4e5f60708' },
+          user_name: { type: 'string', nullable: true, example: 'Budi Santoso' },
+          user_email: { type: 'string', nullable: true, example: 'budi@company.com' },
           name: { type: 'string', example: 'Backend ERP' },
           callback_url: { type: 'string', nullable: true, example: 'https://erp.example.com/webhook/whatsapp' },
+          webhook_secret: { type: 'string', nullable: true, example: 'whsec_a1b2c3d4e5f6...' },
           valid_to: { type: 'string', format: 'date-time', example: '2027-12-31T23:59:59.000Z' },
           status: {
             type: 'string',
@@ -107,6 +115,36 @@ export const swaggerSpec = {
           updated_at: { type: 'string', format: 'date-time' },
           rotated_at: { type: 'string', format: 'date-time', nullable: true },
           last_used_at: { type: 'string', format: 'date-time', nullable: true },
+        },
+      },
+      UserRecord: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', example: 'usr_a1b2c3d4e5f60708' },
+          name: { type: 'string', example: 'Budi Santoso' },
+          email: { type: 'string', format: 'email', example: 'budi@company.com' },
+          username: { type: 'string', nullable: true, example: 'budi' },
+          has_password: { type: 'boolean', example: false },
+          google_linked: { type: 'boolean', example: true },
+          avatar_url: { type: 'string', nullable: true },
+          role: { type: 'string', enum: ['admin', 'operator', 'viewer'], example: 'operator' },
+          status: { type: 'string', enum: ['active', 'pending', 'suspend'], example: 'active' },
+          created_at: { type: 'string', format: 'date-time' },
+          updated_at: { type: 'string', format: 'date-time' },
+          last_login_at: { type: 'string', format: 'date-time', nullable: true },
+        },
+      },
+      ContactRecord: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', example: 'cnt_a1b2c3d4e5f60708' },
+          user_id: { type: 'string', example: 'usr_a1b2c3d4e5f60708' },
+          name: { type: 'string', example: 'Budi Santoso' },
+          phone: { type: 'string', example: '6281234567890' },
+          email: { type: 'string', format: 'email', nullable: true, example: 'budi@example.com' },
+          tags: { type: 'array', items: { type: 'string' }, example: ['vip', 'customer'] },
+          created_at: { type: 'string', format: 'date-time' },
+          updated_at: { type: 'string', format: 'date-time' },
         },
       },
     },
@@ -703,7 +741,7 @@ export const swaggerSpec = {
     '/api/api-keys': {
       get: {
         tags: ['API Keys'],
-        summary: 'Daftar semua API Key (memerlukan sesi login dashboard)',
+        summary: 'Daftar API Key (user melihat miliknya sendiri; admin melihat semua)',
         parameters: [
           {
             name: 'status',
@@ -711,6 +749,13 @@ export const swaggerSpec = {
             required: false,
             schema: { type: 'string', enum: ['active', 'suspend', 'revoke', 'pending'] },
             description: 'Filter berdasarkan status API Key',
+          },
+          {
+            name: 'scope',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', enum: ['all', 'mine'] },
+            description: 'Khusus admin: `mine` untuk melihat hanya API Key milik sendiri',
           },
         ],
         responses: {
@@ -744,6 +789,7 @@ export const swaggerSpec = {
                 properties: {
                   name: { type: 'string', example: 'Backend ERP' },
                   callback_url: { type: 'string', nullable: true, example: 'https://erp.example.com/webhook/whatsapp' },
+                  webhook_secret: { type: 'string', nullable: true, description: 'Opsional (auto-generate jika kosong)' },
                   valid_to: { type: 'string', format: 'date-time', example: '2027-12-31T23:59:59.000Z' },
                   status: { type: 'string', enum: ['active', 'suspend', 'revoke', 'pending'], default: 'active' },
                 },
@@ -828,6 +874,371 @@ export const swaggerSpec = {
           '200': { description: 'API Key berhasil dirotasi (nilai `api_key` baru hanya ditampilkan sekali)' },
           '400': { description: 'API Key berstatus revoke tidak dapat dirotasi' },
           '404': { description: 'API Key tidak ditemukan' },
+        },
+      },
+    },
+
+    '/api/auth/google': {
+      post: {
+        tags: ['Dashboard Auth'],
+        summary: 'Login dashboard menggunakan Google ID Token (Google Identity Services)',
+        security: [],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['credential'],
+                properties: {
+                  credential: { type: 'string', description: 'JWT ID Token dari Google Sign-In' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Login Google berhasil dan cookie sesi diset' },
+          '401': { description: 'Token Google tidak valid atau kedaluwarsa' },
+          '403': { description: 'Email belum terdaftar atau status akun pending/suspend' },
+        },
+      },
+    },
+
+    '/api/users': {
+      get: {
+        tags: ['Users'],
+        summary: 'Daftar semua user (khusus admin)',
+        parameters: [
+          {
+            name: 'status',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', enum: ['active', 'pending', 'suspend'] },
+          },
+          {
+            name: 'role',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', enum: ['admin', 'operator', 'viewer'] },
+          },
+        ],
+        responses: {
+          '200': {
+            description: 'Daftar user',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean', example: true },
+                    data: { type: 'array', items: { $ref: '#/components/schemas/UserRecord' } },
+                  },
+                },
+              },
+            },
+          },
+          '401': { description: 'Dashboard login required' },
+          '403': { description: 'Admin role required' },
+        },
+      },
+      post: {
+        tags: ['Users'],
+        summary: 'Tambah user baru ke database (khusus admin)',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['name', 'email'],
+                properties: {
+                  name: { type: 'string', example: 'Budi Santoso' },
+                  email: { type: 'string', format: 'email', example: 'budi@company.com' },
+                  username: { type: 'string', nullable: true, example: 'budi' },
+                  password: { type: 'string', format: 'password', nullable: true, minLength: 6 },
+                  role: { type: 'string', enum: ['admin', 'operator', 'viewer'], default: 'operator' },
+                  status: { type: 'string', enum: ['active', 'pending', 'suspend'], default: 'active' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '201': { description: 'User berhasil ditambahkan' },
+          '400': { description: 'Validation error' },
+          '409': { description: 'Email atau username sudah terdaftar' },
+        },
+      },
+    },
+
+    '/api/users/{id}': {
+      get: {
+        tags: ['Users'],
+        summary: 'Detail user berdasarkan ID (khusus admin)',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': { description: 'Detail user' },
+          '404': { description: 'User tidak ditemukan' },
+        },
+      },
+      patch: {
+        tags: ['Users'],
+        summary: 'Perbarui data, role, status, atau password user (khusus admin)',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  name: { type: 'string' },
+                  email: { type: 'string', format: 'email' },
+                  username: { type: 'string', nullable: true },
+                  password: { type: 'string', format: 'password', nullable: true, minLength: 6 },
+                  role: { type: 'string', enum: ['admin', 'operator', 'viewer'] },
+                  status: { type: 'string', enum: ['active', 'pending', 'suspend'] },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'User berhasil diperbarui' },
+          '404': { description: 'User tidak ditemukan' },
+          '409': { description: 'Email atau username sudah digunakan' },
+        },
+      },
+      delete: {
+        tags: ['Users'],
+        summary: 'Hapus user dari database (khusus admin)',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': { description: 'User berhasil dihapus' },
+          '404': { description: 'User tidak ditemukan' },
+        },
+      },
+    },
+
+    '/api/contacts': {
+      get: {
+        tags: ['Contacts'],
+        summary: 'Daftar contact milik user yang sedang login / pemilik API Key',
+        parameters: [
+          {
+            name: 'search',
+            in: 'query',
+            required: false,
+            schema: { type: 'string' },
+            description: 'Cari berdasarkan nama, nomor WhatsApp, email, atau tag',
+          },
+          {
+            name: 'tag',
+            in: 'query',
+            required: false,
+            schema: { type: 'string' },
+            description: 'Filter berdasarkan tag/grup contact',
+          },
+        ],
+        responses: {
+          '200': {
+            description: 'Daftar contact',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean', example: true },
+                    data: { type: 'array', items: { $ref: '#/components/schemas/ContactRecord' } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      post: {
+        tags: ['Contacts'],
+        summary: 'Tambah contact baru',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['name', 'phone'],
+                properties: {
+                  name: { type: 'string', example: 'Budi Santoso' },
+                  phone: { type: 'string', example: '081234567890' },
+                  email: { type: 'string', format: 'email', nullable: true, example: 'budi@example.com' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '201': { description: 'Contact berhasil ditambahkan' },
+          '400': { description: 'Validation error' },
+          '409': { description: 'Nomor WhatsApp sudah terdaftar' },
+        },
+      },
+    },
+
+    '/api/contacts/template': {
+      get: {
+        tags: ['Contacts'],
+        summary: 'Download template file CSV untuk import contact',
+        responses: {
+          '200': { description: 'File CSV template (`name,phone,email,tags`)' },
+        },
+      },
+    },
+
+    '/api/contacts/tags': {
+      get: {
+        tags: ['Contacts'],
+        summary: 'Daftar semua tag/grup contact beserta jumlah contact-nya',
+        responses: {
+          '200': { description: 'Daftar tag contact' },
+        },
+      },
+    },
+
+    '/api/messages/broadcast': {
+      post: {
+        tags: ['Messages'],
+        summary: 'Kirim broadcast pesan template ({{name}}, {{phone}}, {{email}}) ke contact berdasarkan tag atau semua contact (mendukung jadwal kirim)',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['template'],
+                properties: {
+                  template: { type: 'string', example: 'Halo {{name}}, ada info terbaru untuk Anda.' },
+                  tag: { type: 'string', example: 'vip' },
+                  contactIds: { type: 'array', items: { type: 'string' } },
+                  allContacts: { type: 'boolean', example: false },
+                  scheduledAt: { type: 'string', format: 'date-time', description: 'Opsional: waktu jadwal kirim (ISO-8601)' },
+                  delayMs: { type: 'integer', example: 3000 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Broadcast berhasil dimasukkan ke antrean / dijadwalkan' },
+          '400': { description: 'Target contact kosong atau validasi gagal' },
+          '403': { description: 'Nomor WhatsApp milik akun Anda belum dipairing/terhubung' },
+        },
+      },
+    },
+
+    '/api/contacts/import': {
+      post: {
+        tags: ['Contacts'],
+        summary: 'Import banyak contact sekaligus menggunakan file CSV',
+        requestBody: {
+          required: true,
+          content: {
+            'multipart/form-data': {
+              schema: {
+                type: 'object',
+                required: ['file'],
+                properties: {
+                  file: { type: 'string', format: 'binary', description: 'File .csv dengan kolom name, phone, email' },
+                  mode: { type: 'string', enum: ['update', 'skip'], default: 'update' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Ringkasan hasil import CSV (created, updated, skipped, errors)' },
+          '400': { description: 'Format CSV tidak valid' },
+        },
+      },
+    },
+
+    '/api/contacts/{id}': {
+      get: {
+        tags: ['Contacts'],
+        summary: 'Detail contact berdasarkan ID',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': { description: 'Detail contact' },
+          '404': { description: 'Contact tidak ditemukan' },
+        },
+      },
+      patch: {
+        tags: ['Contacts'],
+        summary: 'Perbarui nama, nomor WhatsApp, atau email contact',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  name: { type: 'string' },
+                  phone: { type: 'string' },
+                  email: { type: 'string', format: 'email', nullable: true },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Contact berhasil diperbarui' },
+          '404': { description: 'Contact tidak ditemukan' },
+          '409': { description: 'Nomor WhatsApp bentrok dengan contact lain' },
+        },
+      },
+      delete: {
+        tags: ['Contacts'],
+        summary: 'Hapus contact',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': { description: 'Contact berhasil dihapus' },
+          '404': { description: 'Contact tidak ditemukan' },
+        },
+      },
+    },
+
+    '/api/monitoring/overview': {
+      get: {
+        tags: ['Monitoring'],
+        summary: 'Ringkasan monitoring seluruh sesi WhatsApp user, antrean pesan/webhook, dan API Key (khusus admin)',
+        responses: {
+          '200': { description: 'Data monitoring overview' },
+          '403': { description: 'Hanya Super Admin / Admin' },
+        },
+      },
+    },
+
+    '/api/monitoring/sessions/{userId}/restart': {
+      post: {
+        tags: ['Monitoring'],
+        summary: 'Restart socket WhatsApp milik user tertentu (khusus admin)',
+        parameters: [{ name: 'userId', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': { description: 'Sesi WhatsApp user sedang di-restart' },
+          '403': { description: 'Hanya Super Admin / Admin' },
+        },
+      },
+    },
+
+    '/api/monitoring/sessions/{userId}/logout': {
+      delete: {
+        tags: ['Monitoring'],
+        summary: 'Logout paksa sesi WhatsApp milik user tertentu (khusus admin)',
+        parameters: [{ name: 'userId', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': { description: 'Sesi WhatsApp user berhasil di-logout' },
+          '403': { description: 'Hanya Super Admin / Admin' },
         },
       },
     },
