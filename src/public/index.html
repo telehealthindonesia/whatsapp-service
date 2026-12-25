@@ -107,6 +107,28 @@
       color: var(--accent-green);
       text-decoration: none;
       font-size: 14px;
+      font-weight: 500;
+    }
+
+    .header-actions a.header-btn {
+      background: linear-gradient(135deg, #1f2937, #111827);
+      border: 1px solid var(--card-border);
+      color: var(--text-main);
+      padding: 12px 18px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 500;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .header-actions a.header-btn:hover {
+      background: linear-gradient(135deg, #374151, #1f2937);
+      border-color: rgba(255, 255, 255, 0.2);
+      transform: translateY(-1px);
     }
 
     .status-dot {
@@ -142,6 +164,15 @@
       display: grid;
       grid-template-columns: 1fr 1.3fr;
       gap: 24px;
+    }
+
+    .container.single-card {
+      grid-template-columns: minmax(320px, 560px);
+      justify-content: center;
+    }
+
+    .hidden {
+      display: none !important;
     }
 
     @media (max-width: 900px) {
@@ -330,7 +361,8 @@
       </div>
     </div>
     <div class="header-actions">
-      <a href="/settings">Pengaturan Akun</a>
+      <a href="/settings">Settings</a>
+      <a href="/api-docs" target="_blank" class="header-btn">Docs</a>
       <button onclick="logoutDashboard()">Keluar</button>
       <div class="status-badge">
         <span class="status-dot" id="statusDot"></span>
@@ -339,7 +371,7 @@
     </div>
   </header>
 
-  <div class="container">
+  <div class="container single-card" id="mainContainer">
     <!-- Kolom Kiri: Autentikasi Sesi & QR Code -->
     <div class="card">
       <div class="card-title">
@@ -360,7 +392,7 @@
     </div>
 
     <!-- Kolom Kanan: Antrean & Pengujian Kirim Pesan -->
-    <div class="card">
+    <div class="card hidden" id="queueCard">
       <div class="card-title">
         <span>Antrean Pesan (BullMQ)</span>
         <button style="padding: 6px 12px; font-size: 12px;" onclick="fetchQueueStatus()">Segarkan Antrean</button>
@@ -410,6 +442,26 @@
   </div>
 
   <script>
+    let isWhatsAppConnected = false;
+
+    function updateQueueCardVisibility(connected) {
+      const container = document.getElementById('mainContainer');
+      const queueCard = document.getElementById('queueCard');
+      const wasConnected = isWhatsAppConnected;
+      isWhatsAppConnected = connected;
+
+      if (connected) {
+        container.classList.remove('single-card');
+        queueCard.classList.remove('hidden');
+        if (!wasConnected) {
+          fetchQueueStatus();
+        }
+      } else {
+        container.classList.add('single-card');
+        queueCard.classList.add('hidden');
+      }
+    }
+
     async function checkStatus() {
       try {
         const res = await fetch('/api/session/status');
@@ -424,6 +476,7 @@
         dot.className = 'status-dot ' + data.status;
         
         if (data.status === 'connected') {
+          updateQueueCardVisibility(true);
           text.innerText = 'Terhubung';
           const name = data.user?.name || 'Nomor WhatsApp';
           const jid = data.user?.id ? data.user.id.split(':')[0] : '';
@@ -438,10 +491,12 @@
             </div>
           `;
         } else if (data.status === 'qr_ready') {
+          updateQueueCardVisibility(false);
           text.innerText = 'Menunggu Scan QR';
           userInfo.innerText = '';
           fetchQrCode();
         } else {
+          updateQueueCardVisibility(false);
           text.innerText = 'Terputus / Menghubungkan...';
           userInfo.innerText = '';
           qrContainer.innerHTML = `
@@ -449,6 +504,7 @@
           `;
         }
       } catch (err) {
+        updateQueueCardVisibility(false);
         document.getElementById('statusText').innerText = 'Gagal menghubungi server';
       }
     }
@@ -473,6 +529,7 @@
     }
 
     async function fetchQueueStatus() {
+      if (!isWhatsAppConnected) return;
       try {
         const res = await fetch('/api/messages/queue-status');
         const json = await res.json();

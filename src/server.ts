@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import swaggerUi from 'swagger-ui-express';
 import { config } from './config/env.js';
 import { logger } from './utils/logger.js';
 import { whatsAppCore } from './core/baileys.js';
@@ -10,6 +11,7 @@ import { errorHandler } from './middlewares/errorHandler.js';
 import routes from './routes/index.js';
 import dashboardAuthRoutes from './routes/dashboardAuthRoutes.js';
 import { hasDashboardSession } from './services/dashboardAuth.js';
+import { swaggerSpec } from './docs/swagger.js';
 
 import fs from 'fs';
 
@@ -38,6 +40,31 @@ app.get('/login', (_req, res) => {
 app.use('/api/auth', dashboardAuthRoutes);
 app.use('/api', apiKeyAuth);
 app.use('/api', routes);
+
+// OpenAPI JSON spec (dapat diakses dengan sesi dashboard atau API Key)
+app.get('/api-docs.json', apiKeyAuth, (_req, res) => {
+  res.json(swaggerSpec);
+});
+
+// Swagger UI (diproteksi sesi login dashboard)
+app.use(
+  '/api-docs',
+  (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (!hasDashboardSession(req)) {
+      res.redirect('/login');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  },
+  swaggerUi.serve,
+  swaggerUi.setup(swaggerSpec, {
+    customSiteTitle: 'TSI WhatsApp Service - API Docs',
+    swaggerOptions: {
+      persistAuthorization: true,
+    },
+  })
+);
 
 function sendDashboardPage(req: express.Request, res: express.Response, page: string): void {
   if (!hasDashboardSession(req)) {
@@ -79,6 +106,7 @@ const server = app.listen(config.port, async () => {
   logger.info(`===============================================`);
   logger.info(`🚀 TSI WhatsApp Service running on port ${config.port}`);
   logger.info(`🌐 Dashboard: http://localhost:${config.port}/login`);
+  logger.info(`📚 Swagger Docs: http://localhost:${config.port}/api-docs`);
   logger.info(`===============================================`);
 
   await whatsAppCore.init();
