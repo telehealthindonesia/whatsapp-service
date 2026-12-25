@@ -84,6 +84,10 @@ app.get('/settings', (req, res) => {
   sendDashboardPage(req, res, 'settings.html');
 });
 
+app.get('/api-keys', (req, res) => {
+  sendDashboardPage(req, res, 'api-keys.html');
+});
+
 // Prevent direct access to dashboard HTML and static files without a session.
 app.use((req, res, next) => {
   if (req.path.startsWith('/api/')) {

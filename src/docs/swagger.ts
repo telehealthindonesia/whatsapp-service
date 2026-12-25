@@ -19,6 +19,7 @@ export const swaggerSpec = {
     { name: 'Health', description: 'Status kesehatan server dan koneksi WhatsApp' },
     { name: 'Session', description: 'Manajemen sesi WhatsApp (QR, Pairing Code, Restart, Logout)' },
     { name: 'Messages', description: 'Pengiriman pesan teks, media, lokasi, status antrean, dan riwayat chat' },
+    { name: 'API Keys', description: 'Manajemen API Key dinamis (buat, edit, rotasi, status, masa berlaku, callback webhook)' },
     { name: 'Dashboard Auth', description: 'Autentikasi dan manajemen akun dashboard' },
   ],
   components: {
@@ -27,7 +28,7 @@ export const swaggerSpec = {
         type: 'apiKey',
         in: 'header',
         name: 'x-api-key',
-        description: 'API Key dari environment variable `API_KEY`',
+        description: 'API Key dinamis dari database (atau fallback `API_KEY` env jika Firebase tidak aktif)',
       },
       BearerAuth: {
         type: 'http',
@@ -86,6 +87,26 @@ export const swaggerSpec = {
           error: { type: 'string', nullable: true },
           createdAt: { type: 'integer', example: 1735100000000 },
           updatedAt: { type: 'integer', example: 1735100002500 },
+        },
+      },
+      ApiKeyRecord: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', example: 'ak_9f2a4c8e1b3d5f70' },
+          name: { type: 'string', example: 'Backend ERP' },
+          callback_url: { type: 'string', nullable: true, example: 'https://erp.example.com/webhook/whatsapp' },
+          valid_to: { type: 'string', format: 'date-time', example: '2027-12-31T23:59:59.000Z' },
+          status: {
+            type: 'string',
+            enum: ['active', 'suspend', 'revoke', 'pending'],
+            example: 'active',
+          },
+          masked_key: { type: 'string', example: 'tsi_8f1a2b...9e4c' },
+          is_expired: { type: 'boolean', example: false },
+          created_at: { type: 'string', format: 'date-time' },
+          updated_at: { type: 'string', format: 'date-time' },
+          rotated_at: { type: 'string', format: 'date-time', nullable: true },
+          last_used_at: { type: 'string', format: 'date-time', nullable: true },
         },
       },
     },
@@ -675,6 +696,138 @@ export const swaggerSpec = {
           '200': { description: 'Akun dashboard berhasil diperbarui' },
           '400': { description: 'Validation error' },
           '401': { description: 'Unauthorized atau password saat ini salah' },
+        },
+      },
+    },
+
+    '/api/api-keys': {
+      get: {
+        tags: ['API Keys'],
+        summary: 'Daftar semua API Key (memerlukan sesi login dashboard)',
+        parameters: [
+          {
+            name: 'status',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', enum: ['active', 'suspend', 'revoke', 'pending'] },
+            description: 'Filter berdasarkan status API Key',
+          },
+        ],
+        responses: {
+          '200': {
+            description: 'Daftar API Key',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean', example: true },
+                    data: { type: 'array', items: { $ref: '#/components/schemas/ApiKeyRecord' } },
+                  },
+                },
+              },
+            },
+          },
+          '401': { description: 'Dashboard login required' },
+        },
+      },
+      post: {
+        tags: ['API Keys'],
+        summary: 'Buat API Key baru (memerlukan sesi login dashboard)',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['name', 'valid_to'],
+                properties: {
+                  name: { type: 'string', example: 'Backend ERP' },
+                  callback_url: { type: 'string', nullable: true, example: 'https://erp.example.com/webhook/whatsapp' },
+                  valid_to: { type: 'string', format: 'date-time', example: '2027-12-31T23:59:59.000Z' },
+                  status: { type: 'string', enum: ['active', 'suspend', 'revoke', 'pending'], default: 'active' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '201': { description: 'API Key berhasil dibuat (nilai `api_key` hanya ditampilkan sekali)' },
+          '400': { description: 'Validation error' },
+          '401': { description: 'Dashboard login required' },
+        },
+      },
+    },
+
+    '/api/api-keys/{id}': {
+      get: {
+        tags: ['API Keys'],
+        summary: 'Detail API Key berdasarkan ID',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': { description: 'Detail API Key' },
+          '404': { description: 'API Key tidak ditemukan' },
+        },
+      },
+      patch: {
+        tags: ['API Keys'],
+        summary: 'Perbarui nama, callback_url, valid_to, atau status API Key',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  name: { type: 'string', example: 'Backend ERP Production' },
+                  callback_url: { type: 'string', nullable: true, example: 'https://erp.example.com/webhook/whatsapp' },
+                  valid_to: { type: 'string', format: 'date-time', example: '2028-06-30T23:59:59.000Z' },
+                  status: { type: 'string', enum: ['active', 'suspend', 'revoke', 'pending'] },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'API Key berhasil diperbarui' },
+          '400': { description: 'Validation error' },
+          '404': { description: 'API Key tidak ditemukan' },
+        },
+      },
+      delete: {
+        tags: ['API Keys'],
+        summary: 'Hapus API Key secara permanen',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': { description: 'API Key berhasil dihapus' },
+          '404': { description: 'API Key tidak ditemukan' },
+        },
+      },
+    },
+
+    '/api/api-keys/{id}/rotate': {
+      post: {
+        tags: ['API Keys'],
+        summary: 'Rotasi secret API Key (key lama langsung invalid)',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: {
+          required: false,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  valid_to: { type: 'string', format: 'date-time', description: 'Opsional: perpanjang masa berlaku saat rotasi' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'API Key berhasil dirotasi (nilai `api_key` baru hanya ditampilkan sekali)' },
+          '400': { description: 'API Key berstatus revoke tidak dapat dirotasi' },
+          '404': { description: 'API Key tidak ditemukan' },
         },
       },
     },

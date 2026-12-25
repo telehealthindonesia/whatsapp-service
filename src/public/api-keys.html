@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Manajemen API Key - TSI WhatsApp Gateway</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg-gradient: radial-gradient(circle at 10% 20%, rgba(16, 24, 40, 1) 0%, rgba(8, 12, 22, 1) 90.2%);
+      --card-bg: rgba(23, 32, 54, 0.72);
+      --card-border: rgba(255, 255, 255, 0.09);
+      --accent-green: #10b981;
+      --accent-amber: #f59e0b;
+      --accent-red: #ef4444;
+      --accent-blue: #3b82f6;
+      --text-main: #f3f4f6;
+      --text-muted: #9ca3af;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Outfit', sans-serif; }
+
+    body {
+      min-height: 100vh;
+      background: var(--bg-gradient);
+      color: var(--text-main);
+      padding: 24px;
+    }
+
+    .page {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+      padding: 20px 26px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 18px;
+      backdrop-filter: blur(16px);
+    }
+
+    .brand h1 { font-size: 20px; font-weight: 600; }
+    .brand p { font-size: 13px; color: var(--text-muted); margin-top: 2px; }
+
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    nav a {
+      color: #6ee7b7;
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 18px;
+      padding: 24px;
+      backdrop-filter: blur(16px);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .card-header h2 { font-size: 17px; font-weight: 600; }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+
+    @media (max-width: 768px) {
+      .form-grid { grid-template-columns: 1fr; }
+    }
+
+    label {
+      display: block;
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 11px 13px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(10, 15, 29, 0.85);
+      color: var(--text-main);
+      font-size: 14px;
+    }
+
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--accent-green);
+    }
+
+    button {
+      padding: 10px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--card-border);
+      background: linear-gradient(135deg, #1f2937, #111827);
+      color: var(--text-main);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    button:hover:not(:disabled) {
+      border-color: rgba(255, 255, 255, 0.25);
+      transform: translateY(-1px);
+    }
+
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    button.primary {
+      background: linear-gradient(135deg, #25d366, #128c7e);
+      border: 0;
+      color: #fff;
+      font-weight: 600;
+    }
+
+    button.warning {
+      background: linear-gradient(135deg, #d97706, #92400e);
+      border: 0;
+      color: #fff;
+    }
+
+    button.danger {
+      background: linear-gradient(135deg, #ef4444, #991b1b);
+      border: 0;
+      color: #fff;
+    }
+
+    .form-actions {
+      margin-top: 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .secret-banner {
+      display: none;
+      padding: 18px 20px;
+      border-radius: 14px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.45);
+    }
+
+    .secret-banner.visible { display: block; }
+
+    .secret-banner h3 {
+      font-size: 15px;
+      color: #6ee7b7;
+      margin-bottom: 6px;
+    }
+
+    .secret-banner p {
+      font-size: 13px;
+      color: #d1fae5;
+      margin-bottom: 12px;
+    }
+
+    .secret-value-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .secret-code {
+      flex: 1;
+      min-width: 240px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #060913;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: #a7f3d0;
+      word-break: break-all;
+    }
+
+    .status-msg {
+      font-size: 13px;
+      min-height: 20px;
+    }
+    .status-msg.error { color: #fca5a5; }
+    .status-msg.success { color: #6ee7b7; }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 12px 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      vertical-align: top;
+    }
+
+    th {
+      color: var(--text-muted);
+      font-weight: 500;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+
+    .badge-active { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .badge-pending { background: rgba(59, 130, 246, 0.18); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.35); }
+    .badge-suspend { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .badge-revoke { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+    .badge-expired { background: rgba(239, 68, 68, 0.25); color: #fecaca; margin-left: 4px; }
+
+    .row-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .row-actions button {
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+
+    .muted { color: var(--text-muted); font-size: 12px; }
+
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.7);
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      width: min(100%, 520px);
+      background: #131c31;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 16px;
+      padding: 24px;
+    }
+
+    .modal h3 { margin-bottom: 16px; font-size: 17px; }
+    .modal .field { margin-bottom: 14px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <div class="brand">
+        <h1>Manajemen API Key Dinamis</h1>
+        <p>Buat, rotasi, atur masa berlaku, status, dan callback webhook untuk setiap API Key</p>
+      </div>
+      <nav>
+        <a href="/">← Dashboard</a>
+        <a href="/settings">Settings</a>
+        <a href="/api-docs" target="_blank">Docs</a>
+        <button id="logoutBtn" type="button">Keluar</button>
+      </nav>
+    </header>
+
+    <section id="secretBanner" class="secret-banner" role="alert">
+      <h3 id="secretTitle">API Key Baru Berhasil Dibuat</h3>
+      <p>Salin dan simpan API Key ini sekarang. Demi keamanan, nilai lengkap API Key hanya ditampilkan satu kali.</p>
+      <div class="secret-value-row">
+        <code id="secretValue" class="secret-code"></code>
+        <button id="copySecretBtn" type="button" class="primary">Salin Key</button>
+        <button id="closeSecretBtn" type="button">Tutup</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Buat API Key Baru</h2>
+      </div>
+      <form id="createForm">
+        <div class="form-grid">
+          <div>
+            <label for="name">Nama API *</label>
+            <input id="name" name="name" type="text" placeholder="Contoh: Backend ERP / Mobile App" maxlength="120" required>
+          </div>
+          <div>
+            <label for="callback_url">Callback URL Webhook (opsional)</label>
+            <input id="callback_url" name="callback_url" type="url" placeholder="https://domain-anda.com/api/whatsapp/webhook">
+          </div>
+          <div>
+            <label for="valid_to">Berlaku Hingga (valid_to) *</label>
+            <input id="valid_to" name="valid_to" type="datetime-local" required>
+          </div>
+          <div>
+            <label for="status">Status Awal *</label>
+            <select id="status" name="status">
+              <option value="active">active</option>
+              <option value="pending">pending</option>
+              <option value="suspend">suspend</option>
+              <option value="revoke">revoke</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button id="createBtn" type="submit" class="primary">+ Buat API Key</button>
+          <span id="formMessage" class="status-msg"></span>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Daftar API Key</h2>
+        <div style="display: flex; gap: 10px; align-items: center;">
+          <select id="filterStatus" style="width: auto; min-width: 140px;">
+            <option value="">Semua Status</option>
+            <option value="active">active</option>
+            <option value="pending">pending</option>
+            <option value="suspend">suspend</option>
+            <option value="revoke">revoke</option>
+          </select>
+          <button id="refreshBtn" type="button">Segarkan</button>
+        </div>
+      </div>
+
+      <div id="listMessage" class="status-msg" style="margin-bottom: 10px;"></div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID & Nama API</th>
+              <th>Key (Masked)</th>
+              <th>Callback Webhook</th>
+              <th>Berlaku Hingga</th>
+              <th>Status</th>
+              <th>Aktivitas</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="keysTableBody">
+            <tr><td colspan="7" class="muted">Memuat data API Key...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- Modal Edit API Key -->
+  <div id="editModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>Edit API Key</h3>
+      <form id="editForm">
+        <input type="hidden" id="editId">
+        <div class="field">
+          <label for="editName">Nama API *</label>
+          <input id="editName" type="text" maxlength="120" required>
+        </div>
+        <div class="field">
+          <label for="editCallbackUrl">Callback URL Webhook (kosongkan untuk menghapus)</label>
+          <input id="editCallbackUrl" type="url" placeholder="https://domain-anda.com/api/whatsapp/webhook">
+        </div>
+        <div class="field">
+          <label for="editValidTo">Berlaku Hingga (valid_to) *</label>
+          <input id="editValidTo" type="datetime-local" required>
+        </div>
+        <div class="field">
+          <label for="editStatus">Status *</label>
+          <select id="editStatus">
+            <option value="active">active</option>
+            <option value="pending">pending</option>
+            <option value="suspend">suspend</option>
+            <option value="revoke">revoke</option>
+          </select>
+        </div>
+        <div id="editMessage" class="status-msg"></div>
+        <div class="modal-actions">
+          <button id="cancelEditBtn" type="button">Batal</button>
+          <button id="saveEditBtn" type="submit" class="primary">Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    let cachedKeys = [];
+
+    function toLocalDatetimeInput(isoString) {
+      const d = isoString ? new Date(isoString) : new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
+      if (Number.isNaN(d.getTime())) return '';
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function formatDate(isoString) {
+      if (!isoString) return '-';
+      const d = new Date(isoString);
+      if (Number.isNaN(d.getTime())) return isoString;
+      return d.toLocaleString('id-ID', {
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function setMsg(el, text, type = '') {
+      el.textContent = text;
+      el.className = `status-msg ${type}`.trim();
+    }
+
+    function showSecretBanner(title, rawKey) {
+      document.getElementById('secretTitle').textContent = title;
+      document.getElementById('secretValue').textContent = rawKey;
+      document.getElementById('secretBanner').classList.add('visible');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    async function apiFetch(url, options = {}) {
+      const response = await fetch(url, {
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+        ...options,
+      });
+
+      if (response.status === 401) {
+        window.location.replace('/login');
+        throw new Error('Sesi dashboard berakhir. Silakan login kembali.');
+      }
+
+      const body = await response.json();
+      if (!response.ok || body.success !== true) {
+        const detail = Array.isArray(body.errors) && body.errors.length > 0
+          ? body.errors.map((e) => `${e.field}: ${e.message}`).join('; ')
+          : body.message;
+        throw new Error(detail || 'Permintaan gagal.');
+      }
+      return body;
+    }
+
+    function renderKeys(keys) {
+      const tbody = document.getElementById('keysTableBody');
+      if (!keys.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="muted">Belum ada API Key.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = keys.map((item) => {
+        const badgeClass = `badge-${item.status}`;
+        const expiredBadge = item.is_expired ? '<span class="badge badge-expired">EXPIRED</span>' : '';
+        const callbackHtml = item.callback_url
+          ? `<span class="mono" style="word-break: break-all;">${escapeHtml(item.callback_url)}</span>`
+          : '<span class="muted">-</span>';
+
+        const activityLines = [
+          `Dibuat: ${formatDate(item.created_at)}`,
+          item.rotated_at ? `Rotasi: ${formatDate(item.rotated_at)}` : null,
+          item.last_used_at ? `Dipakai: ${formatDate(item.last_used_at)}` : 'Belum pernah dipakai',
+        ].filter(Boolean).join('<br>');
+
+        return `
+          <tr>
+            <td>
+              <div style="font-weight: 600;">${escapeHtml(item.name)}</div>
+              <div class="mono muted">${escapeHtml(item.id)}</div>
+            </td>
+            <td class="mono">${escapeHtml(item.masked_key)}</td>
+            <td>${callbackHtml}</td>
+            <td>
+              <div>${formatDate(item.valid_to)}</div>
+              ${expiredBadge}
+            </td>
+            <td><span class="badge ${badgeClass}">${escapeHtml(item.status)}</span></td>
+            <td class="muted">${activityLines}</td>
+            <td>
+              <div class="row-actions">
+                <button type="button" onclick="openEditModal('${escapeHtml(item.id)}')">Edit</button>
+                <button type="button" class="warning" ${item.status === 'revoke' ? 'disabled title="Key revoke tidak bisa dirotasi"' : ''} onclick="handleRotate('${escapeHtml(item.id)}')">Rotasi</button>
+                <button type="button" class="danger" onclick="handleDelete('${escapeHtml(item.id)}')">Hapus</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function loadApiKeys() {
+      const listMessage = document.getElementById('listMessage');
+      const statusFilter = document.getElementById('filterStatus').value;
+      const query = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : '';
+      setMsg(listMessage, '');
+
+      try {
+        const res = await apiFetch(`/api/api-keys${query}`);
+        cachedKeys = res.data || [];
+        renderKeys(cachedKeys);
+      } catch (error) {
+        setMsg(listMessage, error.message, 'error');
+        document.getElementById('keysTableBody').innerHTML =
+          `<tr><td colspan="7" class="muted">Gagal memuat API Key.</td></tr>`;
+      }
+    }
+
+    document.getElementById('createForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('createBtn');
+      const formMsg = document.getElementById('formMessage');
+      btn.disabled = true;
+      setMsg(formMsg, 'Membuat API Key...');
+
+      try {
+        const validToVal = document.getElementById('valid_to').value;
+        const payload = {
+          name: document.getElementById('name').value.trim(),
+          callback_url: document.getElementById('callback_url').value.trim() || null,
+          valid_to: new Date(validToVal).toISOString(),
+          status: document.getElementById('status').value,
+        };
+
+        const res = await apiFetch('/api/api-keys', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+
+        document.getElementById('name').value = '';
+        document.getElementById('callback_url').value = '';
+        document.getElementById('valid_to').value = toLocalDatetimeInput();
+        document.getElementById('status').value = 'active';
+
+        setMsg(formMsg, 'API Key berhasil dibuat.', 'success');
+        showSecretBanner(`API Key Baru (${res.data.name})`, res.data.api_key);
+        await loadApiKeys();
+      } catch (error) {
+        setMsg(formMsg, error.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    window.openEditModal = function (id) {
+      const item = cachedKeys.find((k) => k.id === id);
+      if (!item) return;
+      document.getElementById('editId').value = item.id;
+      document.getElementById('editName').value = item.name;
+      document.getElementById('editCallbackUrl').value = item.callback_url || '';
+      document.getElementById('editValidTo').value = toLocalDatetimeInput(item.valid_to);
+      document.getElementById('editStatus').value = item.status;
+      setMsg(document.getElementById('editMessage'), '');
+      document.getElementById('editModal').classList.add('open');
+    };
+
+    document.getElementById('cancelEditBtn').addEventListener('click', () => {
+      document.getElementById('editModal').classList.remove('open');
+    });
+
+    document.getElementById('editForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const saveBtn = document.getElementById('saveEditBtn');
+      const editMsg = document.getElementById('editMessage');
+      const id = document.getElementById('editId').value;
+      saveBtn.disabled = true;
+      setMsg(editMsg, 'Menyimpan perubahan...');
+
+      try {
+        const payload = {
+          name: document.getElementById('editName').value.trim(),
+          callback_url: document.getElementById('editCallbackUrl').value.trim() || null,
+          valid_to: new Date(document.getElementById('editValidTo').value).toISOString(),
+          status: document.getElementById('editStatus').value,
+        };
+
+        await apiFetch(`/api/api-keys/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        });
+
+        document.getElementById('editModal').classList.remove('open');
+        await loadApiKeys();
+      } catch (error) {
+        setMsg(editMsg, error.message, 'error');
+      } finally {
+        saveBtn.disabled = false;
+      }
+    });
+
+    window.handleRotate = async function (id) {
+      const item = cachedKeys.find((k) => k.id === id);
+      const label = item ? `${item.name} (${item.id})` : id;
+      if (!confirm(`Rotasi API Key "${label}"?\n\nAPI Key lama akan langsung tidak berlaku dan diganti dengan key baru.`)) {
+        return;
+      }
+
+      const listMessage = document.getElementById('listMessage');
+      try {
+        const res = await apiFetch(`/api/api-keys/${encodeURIComponent(id)}/rotate`, {
+          method: 'POST',
+          body: JSON.stringify({}),
+        });
+        showSecretBanner(`API Key Hasil Rotasi (${res.data.name})`, res.data.api_key);
+        setMsg(listMessage, 'API Key berhasil dirotasi.', 'success');
+        await loadApiKeys();
+      } catch (error) {
+        setMsg(listMessage, error.message, 'error');
+      }
+    };
+
+    window.handleDelete = async function (id) {
+      const item = cachedKeys.find((k) => k.id === id);
+      const label = item ? `${item.name} (${item.id})` : id;
+      if (!confirm(`Hapus permanen API Key "${label}"? Tindakan ini tidak dapat dibatalkan.`)) {
+        return;
+      }
+
+      const listMessage = document.getElementById('listMessage');
+      try {
+        await apiFetch(`/api/api-keys/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        setMsg(listMessage, 'API Key berhasil dihapus.', 'success');
+        await loadApiKeys();
+      } catch (error) {
+        setMsg(listMessage, error.message, 'error');
+      }
+    };
+
+    document.getElementById('copySecretBtn').addEventListener('click', async () => {
+      const value = document.getElementById('secretValue').textContent;
+      try {
+        await navigator.clipboard.writeText(value);
+        document.getElementById('copySecretBtn').textContent = 'Tersalin!';
+        setTimeout(() => {
+          document.getElementById('copySecretBtn').textContent = 'Salin Key';
+        }, 1800);
+      } catch {
+        alert('Gagal menyalin otomatis. Silakan salin manual dari kotak key.');
+      }
+    });
+
+    document.getElementById('closeSecretBtn').addEventListener('click', () => {
+      document.getElementById('secretBanner').classList.remove('visible');
+      document.getElementById('secretValue').textContent = '';
+    });
+
+    document.getElementById('filterStatus').addEventListener('change', loadApiKeys);
+    document.getElementById('refreshBtn').addEventListener('click', loadApiKeys);
+
+    document.getElementById('logoutBtn').addEventListener('click', async () => {
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+      window.location.replace('/login?logged_out=1');
+    });
+
+    // Init default valid_to = +1 tahun
+    document.getElementById('valid_to').value = toLocalDatetimeInput();
+    loadApiKeys();
+  </script>
+</body>
+</html>

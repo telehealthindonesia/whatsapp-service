@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import sessionRoutes from './sessionRoutes.js';
 import messageRoutes from './messageRoutes.js';
+import apiKeyRoutes from './apiKeyRoutes.js';
 import { whatsAppCore } from '../core/baileys.js';
 
 const router = Router();
@@ -19,5 +20,6 @@ router.get('/health', (req, res) => {
 
 router.use('/session', sessionRoutes);
 router.use('/messages', messageRoutes);
+router.use('/api-keys', apiKeyRoutes);
 
 export default router;

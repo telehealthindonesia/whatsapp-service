@@ -113,6 +113,10 @@ function getDb(): Database | null {
   }
 }
 
+export function getFirebaseDatabase(): Database | null {
+  return getDb();
+}
+
 export function isFirebaseEnabled(): boolean {
   return getDb() !== null;
 }
