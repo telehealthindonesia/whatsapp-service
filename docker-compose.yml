@@ -1,55 +1,35 @@
+# Development lokal (hot-reload `tsx watch` + Redis).
+# Jalankan: docker compose up -d
+# Untuk production/VPS, gunakan: docker compose -f docker-compose.prod.yml up -d --build
+
 services:
   app:
     build:
       context: .
       dockerfile: Dockerfile
+      target: builder
     container_name: whatsapp-service-app
     restart: unless-stopped
     ports:
       - "127.0.0.1:3500:3500"
     networks:
       - tsi-network
+    env_file:
+      - .env
     environment:
       - PORT=3500
-      - NODE_ENV=production
-      - API_KEY=${API_KEY:-secret_api_key_whatsapp_tsi}
-      - DASHBOARD_USERNAME=${DASHBOARD_USERNAME:-admin}
-      - DASHBOARD_PASSWORD=${DASHBOARD_PASSWORD:-admin123}
-      - DASHBOARD_COOKIE_SECURE=${DASHBOARD_COOKIE_SECURE:-false}
-      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
-      - GOOGLE_AUTO_REGISTER=${GOOGLE_AUTO_REGISTER:-false}
+      - NODE_ENV=development
       - SESSION_DIR=/app/sessions
       - REDIS_HOST=redis
       - REDIS_PORT=6500
-      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
-      - REDIS_DB=${REDIS_DB:-0}
-      - WEBHOOK_URL=${WEBHOOK_URL:-http://host.docker.internal:8000/api/whatsapp/webhook}
-      - WEBHOOK_SECRET=${WEBHOOK_SECRET:-secret_webhook_key}
-      - MIN_MESSAGE_DELAY_MS=${MIN_MESSAGE_DELAY_MS:-2000}
-      - MAX_MESSAGE_DELAY_MS=${MAX_MESSAGE_DELAY_MS:-4000}
-      - ENABLE_TYPING_SIMULATION=${ENABLE_TYPING_SIMULATION:-true}
-      - API_KEY_RATE_LIMIT_MAX=${API_KEY_RATE_LIMIT_MAX:-60}
-      - API_KEY_RATE_LIMIT_WINDOW_SEC=${API_KEY_RATE_LIMIT_WINDOW_SEC:-60}
-      - CORS_ORIGINS=${CORS_ORIGINS:-}
-      - ALLOW_QUERY_API_KEY=${ALLOW_QUERY_API_KEY:-false}
-      - FIREBASE_DATABASE_URL=${FIREBASE_DATABASE_URL:-}
-      - FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID:-}
-      - FIREBASE_CLIENT_EMAIL=${FIREBASE_CLIENT_EMAIL:-}
-      - FIREBASE_PRIVATE_KEY=${FIREBASE_PRIVATE_KEY:-}
-      - FIREBASE_SERVICE_ACCOUNT_PATH=${FIREBASE_SERVICE_ACCOUNT_PATH:-}
-      - SUBSCRIPTION_CONTACT_WA=${SUBSCRIPTION_CONTACT_WA:-}
-      - SUBSCRIPTION_ENFORCEMENT_ENABLED=${SUBSCRIPTION_ENFORCEMENT_ENABLED:-true}
-      - MIDTRANS_IS_PRODUCTION=${MIDTRANS_IS_PRODUCTION:-false}
-      - MIDTRANS_SERVER_KEY=${MIDTRANS_SERVER_KEY:-}
-      - MIDTRANS_CLIENT_KEY=${MIDTRANS_CLIENT_KEY:-}
-      - MIDTRANS_MERCHANT_ID=${MIDTRANS_MERCHANT_ID:-}
-      - INVOICE_EXPIRY_HOURS=${INVOICE_EXPIRY_HOURS:-24}
-      - APP_BASE_URL=${APP_BASE_URL:-http://localhost:3500}
-      - SUBSCRIPTION_SCHEDULER_CRON=${SUBSCRIPTION_SCHEDULER_CRON:-0 * * * *}
-      - SUBSCRIPTION_NOTIFY_SESSION_USER_ID=${SUBSCRIPTION_NOTIFY_SESSION_USER_ID:-super_admin}
+      - CHOKIDAR_USEPOLLING=true
+      - CHOKIDAR_INTERVAL=500
     volumes:
+      - ./src:/app/src
+      - ./tsconfig.json:/app/tsconfig.json:ro
       - ./sessions:/app/sessions
       - ./uploads:/app/uploads
+    command: ["npm", "run", "dev"]
     depends_on:
       - redis
     extra_hosts:

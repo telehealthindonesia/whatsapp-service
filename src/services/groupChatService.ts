@@ -5,6 +5,7 @@ import { decryptServerMessage, encryptServerMessage } from './chatCrypto.js';
 import {
   ChatServiceError,
   getAllEligibleUsers,
+  getAllowedPeerIdsForUser,
   isUserOnlineNow,
   sendEventToUser,
 } from './chatService.js';
@@ -353,8 +354,11 @@ export async function createGroup(
 
   const addedNames: string[] = [];
   const requestedIds = Array.from(new Set(input.memberIds || []));
+  const allowedPeerIds =
+    requestedIds.length > 0 ? await getAllowedPeerIdsForUser(creatorId) : new Set<string>();
   for (const uid of requestedIds) {
     if (uid === creatorId) continue;
+    if (!allowedPeerIds.has(uid)) continue;
     const targetUser = userMap.get(uid);
     if (!targetUser) continue;
     members[sanitizeKey(uid)] = {
@@ -461,9 +465,11 @@ export async function addGroupMembers(
 
   const addedUserIds: string[] = [];
   const addedNames: string[] = [];
+  const allowedPeerIds = await getAllowedPeerIdsForUser(actorId);
 
   for (const uid of Array.from(new Set(memberIds))) {
     if (getMemberRecord(group, uid)) continue;
+    if (!allowedPeerIds.has(uid)) continue;
     const targetUser = userMap.get(uid);
     if (!targetUser) continue;
 

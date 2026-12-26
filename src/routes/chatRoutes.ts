@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireDashboardSession, requireWriteRole } from '../services/dashboardAuth.js';
 import {
+  assertCanChatWithPeer,
   emitTypingStatus,
   getConversationMessages,
   getUserPublicKey,
@@ -10,6 +11,7 @@ import {
   recordUserHeartbeat,
   registerChatStream,
   registerUserPublicKey,
+  searchChatAddressBook,
   sendChatMessage,
 } from '../services/chatService.js';
 import {
@@ -92,10 +94,21 @@ router.post('/heartbeat', async (req, res) => {
   });
 });
 
-// Daftar kontak sesama user + status online/offline + public key E2EE + jumlah unread
+// Daftar user yang sudah pernah chat dengan user saat ini (untuk sidebar)
 router.get('/contacts', async (req, res) => {
   const userId = req.dashboardUser!.id;
   const result = await listChatContacts(userId);
+  res.json({
+    success: true,
+    data: result,
+  });
+});
+
+// Cari seseorang di dalam daftar Contact milik user saat ini untuk memulai chat baru
+router.get('/contacts/search', async (req, res) => {
+  const userId = req.dashboardUser!.id;
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const result = await searchChatAddressBook(userId, q || undefined);
   res.json({
     success: true,
     data: result,
@@ -114,9 +127,13 @@ router.put('/keys', async (req, res) => {
   });
 });
 
-// Ambil public key E2EE milik user tertentu
+// Ambil public key E2EE milik user tertentu (hanya untuk diri sendiri, kontak, atau riwayat chat)
 router.get('/keys/:userId', async (req, res) => {
+  const userId = req.dashboardUser!.id;
   const targetUserId = peerIdSchema.parse(String(req.params.userId));
+  if (targetUserId !== userId) {
+    await assertCanChatWithPeer(userId, targetUserId);
+  }
   const record = await getUserPublicKey(targetUserId);
   res.json({
     success: true,

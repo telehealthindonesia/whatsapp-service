@@ -3,6 +3,9 @@ import type { Response as ExpressResponse } from 'express';
 import { getFirebaseDatabase } from './firebaseDb.js';
 import { getDashboardAccountInfo } from './dashboardAuth.js';
 import { listUsers } from './userService.js';
+import { listContacts } from './contactService.js';
+import { listAllWaSessions } from './waSessionService.js';
+import { cleanPhoneNumber } from '../utils/phone.js';
 import { redisConnection } from '../queues/redis.js';
 import { logger } from '../utils/logger.js';
 import {
@@ -62,6 +65,22 @@ export interface ChatContactDto {
   lastSenderId: string | null;
   lastEncryptionMode: ChatEncryptionMode | null;
   unreadCount: number;
+}
+
+export interface ChatAddressBookMatchDto extends ChatContactDto {
+  contactId: string;
+  contactName: string;
+  contactPhone: string;
+  contactEmail: string | null;
+  matchedBy: 'email' | 'phone';
+  hasChatted: boolean;
+}
+
+export interface ChatAddressBookUnmatchedDto {
+  contactId: string;
+  name: string;
+  phone: string;
+  email: string | null;
 }
 
 interface ConversationMetaRecord {
@@ -347,6 +366,107 @@ async function assertValidPeerUser(currentUserId: string, peerId: string): Promi
   }
 }
 
+interface EligibleUserProfile {
+  id: string;
+  name: string;
+  username: string | null;
+  email: string | null;
+  role: string;
+  avatarUrl: string | null;
+}
+
+async function buildContactToUserMatcher(
+  currentUserId: string,
+  allUsers?: EligibleUserProfile[]
+): Promise<{
+  userByEmail: Map<string, EligibleUserProfile>;
+  userByPhone: Map<string, EligibleUserProfile>;
+}> {
+  const [users, sessions] = await Promise.all([
+    allUsers ? Promise.resolve(allUsers) : getAllEligibleUsers(),
+    listAllWaSessions(),
+  ]);
+
+  const userById = new Map<string, EligibleUserProfile>();
+  const userByEmail = new Map<string, EligibleUserProfile>();
+  for (const u of users) {
+    if (u.id === currentUserId) continue;
+    userById.set(u.id, u);
+    if (u.email) {
+      userByEmail.set(u.email.trim().toLowerCase(), u);
+    }
+  }
+
+  const userByPhone = new Map<string, EligibleUserProfile>();
+  for (const s of sessions) {
+    if (!s.wa_phone || s.user_id === currentUserId) continue;
+    const owner = userById.get(s.user_id);
+    if (!owner) continue;
+    const cleaned = cleanPhoneNumber(s.wa_phone);
+    if (cleaned && !userByPhone.has(cleaned)) {
+      userByPhone.set(cleaned, owner);
+    }
+  }
+
+  return { userByEmail, userByPhone };
+}
+
+export async function getAllowedPeerIdsForUser(currentUserId: string): Promise<Set<string>> {
+  const db = requireDb();
+  const [allUsers, myContacts, convSnap] = await Promise.all([
+    getAllEligibleUsers(),
+    listContacts(currentUserId),
+    db.ref(CONVERSATIONS_PATH).get(),
+  ]);
+
+  const allowed = new Set<string>();
+  const { userByEmail, userByPhone } = await buildContactToUserMatcher(currentUserId, allUsers);
+
+  // 1. Users matched in currentUser's personal address book (/contacts)
+  for (const c of myContacts) {
+    const byEmail = c.email ? userByEmail.get(c.email.trim().toLowerCase()) : undefined;
+    const byPhone = c.phone ? userByPhone.get(cleanPhoneNumber(c.phone)) : undefined;
+    const matched = byEmail || byPhone;
+    if (matched && matched.id !== currentUserId) {
+      allowed.add(matched.id);
+    }
+  }
+
+  // 2. Users with whom currentUser already has an existing conversation
+  const myKey = sanitizeKey(currentUserId);
+  convSnap.forEach((child) => {
+    const val = child.val() as ConversationMetaRecord | null;
+    if (!val?.lastMessageAt || !val.participants?.[myKey]) return;
+    for (const user of allUsers) {
+      if (user.id === currentUserId) continue;
+      if (val.participants[sanitizeKey(user.id)]) {
+        allowed.add(user.id);
+      }
+    }
+  });
+
+  return allowed;
+}
+
+export async function assertCanChatWithPeer(currentUserId: string, peerId: string): Promise<void> {
+  await assertValidPeerUser(currentUserId, peerId);
+
+  const db = requireDb();
+  const convId = buildConversationId(currentUserId, peerId);
+  const convSnap = await db.ref(`${CONVERSATIONS_PATH}/${convId}/lastMessageAt`).get();
+  if (convSnap.exists() && Boolean(convSnap.val())) {
+    return;
+  }
+
+  const allowedIds = await getAllowedPeerIdsForUser(currentUserId);
+  if (!allowedIds.has(peerId)) {
+    throw new ChatServiceError(
+      'Anda hanya dapat memulai chat dengan seseorang yang terdaftar di Contact Anda atau yang sudah pernah chat dengan Anda.',
+      403
+    );
+  }
+}
+
 export async function registerUserPublicKey(
   userId: string,
   publicKey: EcdhPublicJwk
@@ -427,13 +547,16 @@ export async function listChatContacts(currentUserId: string): Promise<{
   for (const user of allUsers) {
     if (user.id === currentUserId) continue;
 
+    const convId = buildConversationId(currentUserId, user.id);
+    const conv = convMap.get(convId) || null;
+    // Hanya tampilkan user yang sudah pernah memiliki riwayat chat
+    if (!conv || !conv.lastMessageAt) continue;
+
     const online = isUserOnlineNow(user.id);
     if (online) onlineCount++;
 
     const keyRecord = keysMap.get(user.id) || null;
-    const convId = buildConversationId(currentUserId, user.id);
-    const conv = convMap.get(convId) || null;
-    const unreadCount = conv?.unread?.[sanitizeKey(currentUserId)] ?? 0;
+    const unreadCount = conv.unread?.[sanitizeKey(currentUserId)] ?? 0;
 
     contacts.push({
       id: user.id,
@@ -448,21 +571,21 @@ export async function listChatContacts(currentUserId: string): Promise<{
       publicKey: keyRecord?.publicKey ?? null,
       keyFingerprint: keyRecord?.fingerprint ?? null,
       conversationId: convId,
-      lastMessageAt: conv?.lastMessageAt ?? null,
-      lastSenderId: conv?.lastSenderId ?? null,
-      lastEncryptionMode: conv?.lastEncryptionMode ?? null,
+      lastMessageAt: conv.lastMessageAt ?? null,
+      lastSenderId: conv.lastSenderId ?? null,
+      lastEncryptionMode: conv.lastEncryptionMode ?? null,
       unreadCount,
     });
   }
 
-  // Sort: unread first, then online, then most recent message, then name
+  // Sort: unread first, then most recent message, then online, then name
   contacts.sort((a, b) => {
     if (a.unreadCount > 0 && b.unreadCount === 0) return -1;
     if (b.unreadCount > 0 && a.unreadCount === 0) return 1;
-    if (a.online !== b.online) return a.online ? -1 : 1;
     if ((b.lastMessageAt ?? 0) !== (a.lastMessageAt ?? 0)) {
       return (b.lastMessageAt ?? 0) - (a.lastMessageAt ?? 0);
     }
+    if (a.online !== b.online) return a.online ? -1 : 1;
     return a.name.localeCompare(b.name);
   });
 
@@ -470,6 +593,115 @@ export async function listChatContacts(currentUserId: string): Promise<{
     contacts,
     onlineCount,
     totalCount: contacts.length,
+  };
+}
+
+export async function searchChatAddressBook(
+  currentUserId: string,
+  search?: string
+): Promise<{
+  contacts: ChatAddressBookMatchDto[];
+  unmatched: ChatAddressBookUnmatchedDto[];
+  totalAddressBookContacts: number;
+}> {
+  const db = requireDb();
+
+  const [myContacts, allUsers, keysSnap, presenceSnap, convSnap] = await Promise.all([
+    listContacts(currentUserId, search),
+    getAllEligibleUsers(),
+    db.ref(KEYS_PATH).get(),
+    db.ref(PRESENCE_PATH).get(),
+    db.ref(CONVERSATIONS_PATH).get(),
+  ]);
+
+  const { userByEmail, userByPhone } = await buildContactToUserMatcher(currentUserId, allUsers);
+
+  const keysMap = new Map<string, StoredUserKeyRecord>();
+  keysSnap.forEach((child) => {
+    const val = child.val() as StoredUserKeyRecord | null;
+    if (val?.userId) keysMap.set(val.userId, val);
+  });
+
+  const lastSeenMap = new Map<string, number>();
+  presenceSnap.forEach((child) => {
+    const val = child.val() as { userId?: string; lastSeen?: number } | null;
+    if (val?.userId && typeof val.lastSeen === 'number') {
+      lastSeenMap.set(val.userId, val.lastSeen);
+    }
+  });
+
+  const convMap = new Map<string, ConversationMetaRecord>();
+  convSnap.forEach((child) => {
+    const val = child.val() as ConversationMetaRecord | null;
+    if (val?.conversationId) convMap.set(val.conversationId, val);
+  });
+
+  const matched: ChatAddressBookMatchDto[] = [];
+  const unmatched: ChatAddressBookUnmatchedDto[] = [];
+  const seenUserIds = new Set<string>();
+
+  for (const c of myContacts) {
+    const byEmail = c.email ? userByEmail.get(c.email.trim().toLowerCase()) : undefined;
+    const byPhone = c.phone ? userByPhone.get(cleanPhoneNumber(c.phone)) : undefined;
+    const targetUser = byEmail || byPhone;
+    const matchedBy: 'email' | 'phone' | null = byEmail ? 'email' : byPhone ? 'phone' : null;
+
+    if (!targetUser || !matchedBy) {
+      if (unmatched.length < 25) {
+        unmatched.push({
+          contactId: c.id,
+          name: c.name,
+          phone: c.phone,
+          email: c.email,
+        });
+      }
+      continue;
+    }
+
+    if (seenUserIds.has(targetUser.id)) continue;
+    seenUserIds.add(targetUser.id);
+
+    const online = isUserOnlineNow(targetUser.id);
+    const keyRecord = keysMap.get(targetUser.id) || null;
+    const convId = buildConversationId(currentUserId, targetUser.id);
+    const conv = convMap.get(convId) || null;
+    const unreadCount = conv?.unread?.[sanitizeKey(currentUserId)] ?? 0;
+
+    matched.push({
+      id: targetUser.id,
+      name: targetUser.name,
+      username: targetUser.username,
+      email: targetUser.email,
+      role: targetUser.role,
+      avatarUrl: targetUser.avatarUrl,
+      online,
+      lastSeen: online ? Date.now() : (lastSeenMap.get(targetUser.id) ?? null),
+      hasE2eeKey: Boolean(keyRecord?.publicKey),
+      publicKey: keyRecord?.publicKey ?? null,
+      keyFingerprint: keyRecord?.fingerprint ?? null,
+      conversationId: convId,
+      lastMessageAt: conv?.lastMessageAt ?? null,
+      lastSenderId: conv?.lastSenderId ?? null,
+      lastEncryptionMode: conv?.lastEncryptionMode ?? null,
+      unreadCount,
+      contactId: c.id,
+      contactName: c.name,
+      contactPhone: c.phone,
+      contactEmail: c.email,
+      matchedBy,
+      hasChatted: Boolean(conv?.lastMessageAt),
+    });
+  }
+
+  matched.sort((a, b) => {
+    if (a.online !== b.online) return a.online ? -1 : 1;
+    return a.contactName.localeCompare(b.contactName);
+  });
+
+  return {
+    contacts: matched,
+    unmatched,
+    totalAddressBookContacts: myContacts.length,
   };
 }
 
@@ -500,7 +732,7 @@ export async function getConversationMessages(
   messages: ChatMessageDto[];
 }> {
   const db = requireDb();
-  await assertValidPeerUser(currentUserId, peerId);
+  await assertCanChatWithPeer(currentUserId, peerId);
 
   const conversationId = buildConversationId(currentUserId, peerId);
   const safeLimit = Math.min(Math.max(limit, 1), 200);
@@ -543,7 +775,7 @@ export async function sendChatMessage(
   input: SendChatMessageInput
 ): Promise<ChatMessageDto> {
   const db = requireDb();
-  await assertValidPeerUser(senderId, recipientId);
+  await assertCanChatWithPeer(senderId, recipientId);
 
   const conversationId = buildConversationId(senderId, recipientId);
   const now = Date.now();
@@ -641,7 +873,7 @@ export async function markConversationRead(
   peerId: string
 ): Promise<{ updatedCount: number; readAt: number }> {
   const db = requireDb();
-  await assertValidPeerUser(currentUserId, peerId);
+  await assertCanChatWithPeer(currentUserId, peerId);
 
   const conversationId = buildConversationId(currentUserId, peerId);
   const readAt = Date.now();
@@ -686,7 +918,7 @@ export async function emitTypingStatus(
   recipientId: string,
   isTyping: boolean
 ): Promise<void> {
-  await assertValidPeerUser(senderId, recipientId);
+  await assertCanChatWithPeer(senderId, recipientId);
   sendEventToUser(recipientId, 'typing.update', {
     senderId,
     isTyping,

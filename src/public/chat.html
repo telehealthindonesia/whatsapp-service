@@ -73,6 +73,26 @@
       border: 1px solid rgba(16, 185, 129, 0.3);
     }
 
+    .new-chat-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 10px;
+      border-radius: 9px;
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .new-chat-btn:hover {
+      background: rgba(16, 185, 129, 0.28);
+      color: #d1fae5;
+    }
+
     .new-group-btn {
       display: inline-flex;
       align-items: center;
@@ -893,6 +913,49 @@
       cursor: pointer;
     }
 
+    .contact-search-list {
+      max-height: 310px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .contact-search-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(15, 23, 42, 0.7);
+      color: var(--text-main);
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .contact-search-item:hover:not(.disabled) {
+      border-color: rgba(16, 185, 129, 0.4);
+      background: rgba(16, 185, 129, 0.12);
+    }
+
+    .contact-search-item.disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .contact-search-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
     .member-list {
       display: flex;
       flex-direction: column;
@@ -983,6 +1046,9 @@
                     <span class="online-dot"></span>
                     <span id="onlineCountText">0 Online</span>
                   </span>
+                  <button type="button" class="new-chat-btn" id="openNewChatBtn" title="Cari seseorang di Contact untuk memulai chat">
+                    + Chat
+                  </button>
                   <button type="button" class="new-group-btn" id="openCreateGroupBtn" title="Buat grup chat baru">
                     + Grup
                   </button>
@@ -993,7 +1059,7 @@
                 type="text"
                 id="contactSearch"
                 class="search-input"
-                placeholder="Cari kontak atau grup..."
+                placeholder="Cari riwayat chat atau grup..."
               >
 
               <div class="filter-tabs">
@@ -1022,10 +1088,13 @@
               <div class="chat-empty-icon">💬</div>
               <h3>Chat Internal &amp; Grup Terenkripsi</h3>
               <p>
-                Pilih kontak user untuk chat langsung (End-to-End Encrypted) atau buat grup chat
-                multi-admin seperti Telegram untuk berdiskusi bersama tim.
+                Sidebar hanya menampilkan riwayat chat dan grup Anda. Untuk memulai percakapan baru,
+                cari seseorang yang sudah tersimpan di daftar <strong>Contact</strong> Anda.
               </p>
-              <button type="button" class="btn-primary" id="emptyCreateGroupBtn">+ Buat Grup Baru</button>
+              <div style="display: flex; flex-wrap: wrap; gap: 10px; justify-content: center;">
+                <button type="button" class="btn-primary" id="emptyNewChatBtn">+ Mulai Chat Baru</button>
+                <button type="button" class="btn-secondary" id="emptyCreateGroupBtn">+ Buat Grup Baru</button>
+              </div>
             </div>
 
             <div id="chatActiveView" style="display: none; flex-direction: column; height: 100%; min-height: 0;">
@@ -1074,6 +1143,38 @@
           </section>
         </div>
       </main>
+    </div>
+  </div>
+
+  <!-- Start New Chat from Personal Contacts Modal -->
+  <div class="modal-backdrop" id="newChatModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>💬 Mulai Chat Baru</h3>
+        <button type="button" class="modal-close" data-close-modal="newChatModal">&times;</button>
+      </div>
+      <div style="font-size: 12px; color: var(--text-muted); line-height: 1.5;">
+        Cari seseorang dari daftar <a href="/contacts" style="color: #6ee7b7; text-decoration: underline;">Contact Anda</a>
+        berdasarkan nama, email, atau nomor WhatsApp. Hanya Contact yang email atau nomor WhatsApp-nya terdaftar sebagai user aktif yang dapat diajak chat.
+      </div>
+      <div>
+        <input
+          type="text"
+          id="newChatSearchInput"
+          class="modal-input"
+          placeholder="Ketik nama, email, atau nomor WA dari Contact Anda..."
+          autocomplete="off"
+        >
+      </div>
+      <div class="contact-search-list" id="newChatResults">
+        <div style="padding: 18px 12px; text-align: center; color: var(--text-muted); font-size: 13px;">
+          Ketik nama, email, atau nomor WhatsApp untuk mencari seseorang di Contact Anda.
+        </div>
+      </div>
+      <div class="modal-actions">
+        <a href="/contacts" class="btn-secondary" style="text-decoration: none;">Kelola Contact</a>
+        <button type="button" class="btn-secondary" data-close-modal="newChatModal">Tutup</button>
+      </div>
     </div>
   </div>
 
@@ -1171,6 +1272,10 @@
       let currentUser = null;
       let contacts = [];
       let groups = [];
+      let draftPeer = null; // Peer dipilih dari Contact yang belum memiliki riwayat pesan
+      let eligibleGroupPeers = []; // Gabungan riwayat chat + Contact yang punya akun aktif
+      let newChatSearchTimer = null;
+      let newChatResultsMap = new Map();
       let activeChat = null; // { type: 'direct' | 'group', id: string }
       let activeFilter = 'all';
       let searchQuery = '';
@@ -1437,7 +1542,10 @@
       // =====================================================
       function getActivePeer() {
         if (!activeChat || activeChat.type !== 'direct') return null;
-        return contacts.find((c) => c.id === activeChat.id) || null;
+        return (
+          contacts.find((c) => c.id === activeChat.id) ||
+          (draftPeer && draftPeer.id === activeChat.id ? draftPeer : null)
+        );
       }
 
       function getActiveGroup() {
@@ -1517,7 +1625,11 @@
         });
 
         if (items.length === 0) {
-          listEl.innerHTML = `<div style="padding: 24px 12px; text-align: center; color: var(--text-muted); font-size: 13px;">Tidak ada kontak atau grup yang sesuai.</div>`;
+          const emptyMsg =
+            !q && activeFilter === 'all'
+              ? 'Belum ada riwayat chat. Klik <strong>+ Chat</strong> untuk mencari seseorang di Contact Anda.'
+              : 'Tidak ada riwayat chat atau grup yang sesuai.';
+          listEl.innerHTML = `<div style="padding: 24px 12px; text-align: center; color: var(--text-muted); font-size: 13px; line-height: 1.55;">${emptyMsg}</div>`;
           return;
         }
 
@@ -1802,7 +1914,13 @@
         renderSidebarList();
       }
 
-      async function openDirectChat(peerId) {
+      async function openDirectChat(peerId, candidatePeer = null) {
+        if (candidatePeer && !contacts.some((c) => c.id === peerId)) {
+          draftPeer = { ...candidatePeer };
+        } else if (contacts.some((c) => c.id === peerId)) {
+          draftPeer = null;
+        }
+
         activeChat = { type: 'direct', id: peerId };
         document.getElementById('chatLayout').classList.add('has-active');
         document.getElementById('chatEmptyState').style.display = 'none';
@@ -1826,14 +1944,19 @@
           await renderMessages(true);
 
           const peer = getActivePeer();
+          const hasUnread =
+            (peer && peer.unreadCount > 0) ||
+            (body.data.messages || []).some((m) => m.recipientId === currentUser.id && m.status !== 'read');
           if (peer && peer.unreadCount > 0) {
             peer.unreadCount = 0;
             renderSidebarList();
           }
-          await fetch(`/api/chat/conversations/${encodeURIComponent(peerId)}/read`, {
-            method: 'POST',
-            credentials: 'same-origin',
-          });
+          if (hasUnread) {
+            await fetch(`/api/chat/conversations/${encodeURIComponent(peerId)}/read`, {
+              method: 'POST',
+              credentials: 'same-origin',
+            });
+          }
           document.getElementById('messageInput').focus();
         } catch (err) {
           container.innerHTML = `<div style="padding: 20px; text-align: center; color: #fca5a5; font-size: 13px;">${escapeHtml(err.message)}</div>`;
@@ -1968,6 +2091,12 @@
           appendOrUpdateDirectMessage(peer.id, body.data);
           peer.lastMessageAt = body.data.createdAt;
           peer.lastSenderId = currentUser.id;
+          if (!contacts.some((c) => c.id === peer.id)) {
+            contacts.unshift({ ...peer });
+          }
+          if (draftPeer && draftPeer.id === peer.id) {
+            draftPeer = null;
+          }
           renderSidebarList();
           await renderMessages(true);
         } catch (err) {
@@ -2010,6 +2139,10 @@
             peer.online = Boolean(data.online);
             peer.lastSeen = data.lastSeen || Date.now();
           }
+          if (draftPeer && draftPeer.id === data.userId) {
+            draftPeer.online = Boolean(data.online);
+            draftPeer.lastSeen = data.lastSeen || Date.now();
+          }
           // Also update online counts in all groups containing this user
           for (const g of groups) {
             let changed = false;
@@ -2033,7 +2166,16 @@
         eventSource.addEventListener('message.new', async (evt) => {
           const msg = JSON.parse(evt.data);
           const peerId = msg.senderId;
-          const peer = contacts.find((c) => c.id === peerId);
+          let peer = contacts.find((c) => c.id === peerId);
+          const loadedFresh = !peer;
+          if (!peer) {
+            try {
+              await loadContactsAndGroups();
+              peer = contacts.find((c) => c.id === peerId);
+            } catch {
+              // ignore
+            }
+          }
           if (peer) {
             peer.lastMessageAt = msg.createdAt;
             peer.lastSenderId = msg.senderId;
@@ -2042,12 +2184,13 @@
 
           if (activeChat?.type === 'direct' && activeChat.id === peerId) {
             if (!messagesByPeer.has(peerId)) messagesByPeer.set(peerId, [msg]);
+            if (peer) peer.unreadCount = 0;
             await renderMessages(true);
             fetch(`/api/chat/conversations/${encodeURIComponent(peerId)}/read`, {
               method: 'POST',
               credentials: 'same-origin',
             }).catch(() => {});
-          } else if (peer) {
+          } else if (peer && !loadedFresh) {
             peer.unreadCount = (peer.unreadCount || 0) + 1;
           }
           renderSidebarList();
@@ -2056,7 +2199,15 @@
         eventSource.addEventListener('message.sent', async (evt) => {
           const msg = JSON.parse(evt.data);
           const peerId = msg.recipientId;
-          const peer = contacts.find((c) => c.id === peerId);
+          let peer = contacts.find((c) => c.id === peerId);
+          if (!peer) {
+            try {
+              await loadContactsAndGroups();
+              peer = contacts.find((c) => c.id === peerId);
+            } catch {
+              // ignore
+            }
+          }
           if (peer) {
             peer.lastMessageAt = msg.createdAt;
             peer.lastSenderId = msg.senderId;
@@ -2110,8 +2261,15 @@
             peer.hasE2eeKey = true;
             peer.publicKey = data.publicKey;
             peer.keyFingerprint = data.fingerprint;
+          }
+          if (draftPeer && draftPeer.id === data.userId) {
+            draftPeer.hasE2eeKey = true;
+            draftPeer.publicKey = data.publicKey;
+            draftPeer.keyFingerprint = data.fingerprint;
+          }
+          if (peer || (draftPeer && draftPeer.id === data.userId)) {
             renderSidebarList();
-            if (activeChat?.type === 'direct' && activeChat.id === peer.id) {
+            if (activeChat?.type === 'direct' && activeChat.id === data.userId) {
               renderActiveHeader();
               await renderMessages(false);
             }
@@ -2210,6 +2368,134 @@
       }
 
       // =====================================================
+      // Start New Chat Modal (Search in Personal Contacts)
+      // =====================================================
+      async function runNewChatContactSearch(query) {
+        const container = document.getElementById('newChatResults');
+        const trimmed = (query || '').trim();
+        if (!trimmed) {
+          newChatResultsMap.clear();
+          container.innerHTML =
+            '<div style="padding: 18px 12px; text-align: center; color: var(--text-muted); font-size: 13px;">Ketik nama, email, atau nomor WhatsApp untuk mencari seseorang di Contact Anda.</div>';
+          return;
+        }
+
+        container.innerHTML =
+          '<div style="padding: 18px 12px; text-align: center; color: var(--text-muted); font-size: 13px;">Mencari di Contact Anda...</div>';
+
+        try {
+          const res = await fetch(`/api/chat/contacts/search?q=${encodeURIComponent(trimmed)}`, {
+            credentials: 'same-origin',
+          });
+          const body = await res.json();
+          if (!res.ok || !body.success) {
+            throw new Error(body.message || 'Gagal mencari Contact.');
+          }
+
+          const matched = body.data?.contacts || [];
+          const unmatched = body.data?.unmatched || [];
+          newChatResultsMap.clear();
+          for (const item of matched) {
+            newChatResultsMap.set(item.id, item);
+          }
+
+          if (matched.length === 0 && unmatched.length === 0) {
+            container.innerHTML =
+              '<div style="padding: 18px 12px; text-align: center; color: var(--text-muted); font-size: 13px;">Tidak ada Contact yang cocok dengan pencarian tersebut.</div>';
+            return;
+          }
+
+          let html = '';
+
+          if (matched.length > 0) {
+            html += `<span class="modal-label" style="margin-top: 2px;">Siap diajak Chat (${matched.length})</span>`;
+            html += matched
+              .map((c) => {
+                const subParts = [];
+                if (c.contactName && c.contactName.toLowerCase() !== c.name.toLowerCase()) {
+                  subParts.push(`Akun: ${c.name}`);
+                }
+                if (c.contactEmail) subParts.push(c.contactEmail);
+                if (c.contactPhone) subParts.push(c.contactPhone);
+
+                return `
+                  <button type="button" class="contact-search-item" data-start-chat-peer="${escapeHtml(c.id)}">
+                    <div style="display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1;">
+                      <span class="${c.online ? 'online-dot' : 'offline-dot'}"></span>
+                      <div style="min-width: 0;">
+                        <div style="font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                          ${escapeHtml(c.contactName || c.name)}
+                        </div>
+                        <div class="contact-search-sub">${escapeHtml(subParts.join(' · ') || c.role)}</div>
+                      </div>
+                    </div>
+                    <span class="role-tag ${c.hasChatted ? 'member' : ''}">
+                      ${c.hasChatted ? 'Buka Chat' : 'Mulai Chat'}
+                    </span>
+                  </button>
+                `;
+              })
+              .join('');
+          }
+
+          if (unmatched.length > 0) {
+            html += `<span class="modal-label" style="margin-top: 8px;">Contact belum terdaftar di Chat Internal (${unmatched.length})</span>`;
+            html += unmatched
+              .map((u) => {
+                const info = [u.phone, u.email].filter(Boolean).join(' · ');
+                return `
+                  <div class="contact-search-item disabled">
+                    <div style="min-width: 0; flex: 1;">
+                      <div style="font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        ${escapeHtml(u.name)}
+                      </div>
+                      <div class="contact-search-sub">${escapeHtml(info || 'Tidak ada email/nomor')}</div>
+                    </div>
+                    <span class="role-tag member">Belum ada akun</span>
+                  </div>
+                `;
+              })
+              .join('');
+          }
+
+          container.innerHTML = html;
+        } catch (err) {
+          container.innerHTML = `<div style="padding: 18px 12px; text-align: center; color: #fca5a5; font-size: 13px;">${escapeHtml(err.message)}</div>`;
+        }
+      }
+
+      function openNewChatModal() {
+        const input = document.getElementById('newChatSearchInput');
+        input.value = '';
+        newChatResultsMap.clear();
+        document.getElementById('newChatResults').innerHTML =
+          '<div style="padding: 18px 12px; text-align: center; color: var(--text-muted); font-size: 13px;">Ketik nama, email, atau nomor WhatsApp untuk mencari seseorang di Contact Anda.</div>';
+        openModal('newChatModal');
+        input.focus();
+      }
+
+      async function loadEligibleGroupPeers() {
+        const map = new Map();
+        for (const c of contacts) {
+          map.set(c.id, c);
+        }
+        try {
+          const res = await fetch('/api/chat/contacts/search', { credentials: 'same-origin' });
+          const body = await res.json();
+          if (res.ok && body.success) {
+            for (const c of body.data?.contacts || []) {
+              if (!map.has(c.id)) {
+                map.set(c.id, c);
+              }
+            }
+          }
+        } catch {
+          // fallback ke riwayat chat saja
+        }
+        eligibleGroupPeers = Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+      }
+
+      // =====================================================
       // Create Group Modal
       // =====================================================
       let createSelectedIds = new Set();
@@ -2217,13 +2503,13 @@
       function renderCreateGroupMemberPicker() {
         const q = document.getElementById('createGroupMemberSearch').value.trim().toLowerCase();
         const container = document.getElementById('createGroupMemberList');
-        const list = contacts.filter((c) => {
+        const list = eligibleGroupPeers.filter((c) => {
           if (!q) return true;
-          return `${c.name} ${c.username || ''} ${c.email || ''}`.toLowerCase().includes(q);
+          return `${c.name} ${c.contactName || ''} ${c.username || ''} ${c.email || ''}`.toLowerCase().includes(q);
         });
 
         if (list.length === 0) {
-          container.innerHTML = `<div style="padding: 12px; text-align: center; color: var(--text-muted); font-size: 12px;">Tidak ada user lain ditemukan.</div>`;
+          container.innerHTML = `<div style="padding: 12px; text-align: center; color: var(--text-muted); font-size: 12px;">Tidak ada Contact atau riwayat chat yang tersedia.</div>`;
           return;
         }
 
@@ -2233,7 +2519,7 @@
             <label class="picker-item">
               <input type="checkbox" value="${escapeHtml(c.id)}" ${createSelectedIds.has(c.id) ? 'checked' : ''}>
               <span class="${c.online ? 'online-dot' : 'offline-dot'}"></span>
-              <span style="flex: 1; font-weight: 500;">${escapeHtml(c.name)}</span>
+              <span style="flex: 1; font-weight: 500;">${escapeHtml(c.contactName || c.name)}</span>
               <span class="role-tag">${escapeHtml(c.role.replace('_', ' '))}</span>
             </label>
           `
@@ -2241,15 +2527,18 @@
           .join('');
       }
 
-      function openCreateGroupModal() {
+      async function openCreateGroupModal() {
         createSelectedIds.clear();
         document.getElementById('newGroupName').value = '';
         document.getElementById('newGroupDesc').value = '';
         document.getElementById('createGroupMemberSearch').value = '';
         document.getElementById('createGroupStatus').textContent = '';
-        renderCreateGroupMemberPicker();
+        document.getElementById('createGroupMemberList').innerHTML =
+          '<div style="padding: 12px; text-align: center; color: var(--text-muted); font-size: 12px;">Memuat daftar Contact Anda...</div>';
         openModal('createGroupModal');
         document.getElementById('newGroupName').focus();
+        await loadEligibleGroupPeers();
+        renderCreateGroupMemberPicker();
       }
 
       // =====================================================
@@ -2271,7 +2560,7 @@
         const footerEl = document.getElementById('groupInfoFooter');
 
         const existingIds = new Set((g.members || []).map((m) => m.userId));
-        const availableToAdd = contacts.filter((c) => !existingIds.has(c.id));
+        const availableToAdd = eligibleGroupPeers.filter((c) => !existingIds.has(c.id));
 
         const editBoxHtml = g.isAdmin
           ? `
@@ -2297,7 +2586,7 @@
               <span class="modal-label">+ Tambah Anggota Baru (Admin)</span>
               ${
                 availableToAdd.length === 0
-                  ? '<div style="font-size: 12px; color: var(--text-muted);">Semua user aktif sudah bergabung di grup ini.</div>'
+                  ? '<div style="font-size: 12px; color: var(--text-muted);">Semua Contact Anda yang aktif sudah bergabung di grup ini.</div>'
                   : `
                     <div class="picker-list" id="addMembersPicker" style="max-height: 140px;">
                       ${availableToAdd
@@ -2306,7 +2595,7 @@
                           <label class="picker-item">
                             <input type="checkbox" value="${escapeHtml(c.id)}" ${addMembersSelectedIds.has(c.id) ? 'checked' : ''}>
                             <span class="${c.online ? 'online-dot' : 'offline-dot'}"></span>
-                            <span style="flex: 1;">${escapeHtml(c.name)}</span>
+                            <span style="flex: 1;">${escapeHtml(c.contactName || c.name)}</span>
                             <span class="role-tag">${escapeHtml(c.role.replace('_', ' '))}</span>
                           </label>
                         `
@@ -2375,11 +2664,12 @@
         `;
       }
 
-      function openGroupInfoModal() {
+      async function openGroupInfoModal() {
         addMembersSelectedIds.clear();
         setGroupInfoStatus('');
-        renderGroupInfoModalContent();
         openModal('groupInfoModal');
+        await loadEligibleGroupPeers();
+        renderGroupInfoModalContent();
       }
 
       // =====================================================
@@ -2483,11 +2773,31 @@
       });
 
       document.getElementById('mobileBackBtn').addEventListener('click', closeActiveChat);
+      document.getElementById('openNewChatBtn').addEventListener('click', openNewChatModal);
+      document.getElementById('emptyNewChatBtn').addEventListener('click', openNewChatModal);
       document.getElementById('openCreateGroupBtn').addEventListener('click', openCreateGroupModal);
       document.getElementById('emptyCreateGroupBtn').addEventListener('click', openCreateGroupModal);
       document.getElementById('groupInfoBtn').addEventListener('click', openGroupInfoModal);
       document.getElementById('encryptionInfoBtn').addEventListener('click', showSecurityModal);
       document.getElementById('manageKeysBtn').addEventListener('click', showKeysModal);
+
+      document.getElementById('newChatSearchInput').addEventListener('input', (e) => {
+        const val = e.target.value;
+        clearTimeout(newChatSearchTimer);
+        newChatSearchTimer = setTimeout(() => {
+          runNewChatContactSearch(val);
+        }, 250);
+      });
+
+      document.getElementById('newChatResults').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-start-chat-peer]');
+        if (!btn) return;
+        const peerId = btn.dataset.startChatPeer;
+        const peerObj = newChatResultsMap.get(peerId);
+        if (!peerObj) return;
+        closeModal('newChatModal');
+        openDirectChat(peerId, peerObj);
+      });
 
       document.addEventListener('click', (e) => {
         const closeBtn = e.target.closest('[data-close-modal]');
