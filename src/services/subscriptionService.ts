@@ -1703,6 +1703,26 @@ export async function handleMidtransWebhook(
     })
     .catch(() => {});
 
+  // Abaikan notifikasi non-paid (misal cancel/expire) dari order_id lama setelah user mengganti metode pembayaran
+  const activeOrderId = existingInvoice.midtrans?.order_id;
+  const incomingMapped = mapMidtransStatusToInvoiceStatus(
+    payload.transaction_status,
+    payload.fraud_status
+  );
+  if (activeOrderId && activeOrderId !== payload.order_id && incomingMapped !== 'paid') {
+    logger.info(
+      {
+        invoiceId,
+        incomingOrderId: payload.order_id,
+        activeOrderId,
+        transactionStatus: payload.transaction_status,
+      },
+      'Ignoring non-paid Midtrans webhook from superseded order_id'
+    );
+    const sub = await fetchSubscriptionRaw(existingInvoice.subscription_id);
+    return { invoice: existingInvoice, subscription: sub, activated: false };
+  }
+
   return await applyMidtransNotification(invoiceId, payload, 'webhook');
 }
 

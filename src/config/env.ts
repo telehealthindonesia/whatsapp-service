@@ -126,5 +126,6 @@ export const config = {
     serverKey: (process.env.MIDTRANS_SERVER_KEY || '').trim(),
     clientKey: (process.env.MIDTRANS_CLIENT_KEY || '').trim(),
     merchantId: (process.env.MIDTRANS_MERCHANT_ID || '').trim(),
+    notificationUrl: (process.env.MIDTRANS_NOTIFICATION_URL || '').trim(),
   },
 };

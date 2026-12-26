@@ -174,6 +174,18 @@ function getAuthHeader(): string {
   return `Basic ${encoded}`;
 }
 
+function getTransactionHeaders(): Record<string, string> {
+  const headers: Record<string, string> = {
+    Authorization: getAuthHeader(),
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+  };
+  if (config.midtrans.notificationUrl) {
+    headers['X-Override-Notification'] = config.midtrans.notificationUrl;
+  }
+  return headers;
+}
+
 function truncateItemName(name: string): string {
   const cleaned = name.trim();
   if (cleaned.length <= 50) return cleaned;
@@ -237,11 +249,7 @@ export async function createSnapTransaction(
 
   try {
     const response = await axios.post(`${snapOrigin}/snap/v1/transactions`, body, {
-      headers: {
-        Authorization: getAuthHeader(),
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-      },
+      headers: getTransactionHeaders(),
       timeout: 15000,
     });
 
@@ -550,11 +558,7 @@ export async function chargeMidtransCoreTransaction(
 
   try {
     const response = await axios.post(`${apiOrigin}/v2/charge`, body, {
-      headers: {
-        Authorization: getAuthHeader(),
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-      },
+      headers: getTransactionHeaders(),
       timeout: 15000,
     });
 

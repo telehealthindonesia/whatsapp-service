@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { handleMidtransWebhook } from '../services/subscriptionService.js';
+import { logger } from '../utils/logger.js';
 
 const router = Router();
 
@@ -20,6 +21,15 @@ const midtransWebhookSchema = z.object({
 
 router.post('/', async (req, res) => {
   const payload = midtransWebhookSchema.parse(req.body);
+  logger.info(
+    {
+      orderId: payload.order_id,
+      transactionStatus: payload.transaction_status,
+      paymentType: payload.payment_type ?? null,
+      statusCode: payload.status_code,
+    },
+    'Received Midtrans payment webhook'
+  );
   const result = await handleMidtransWebhook(payload);
 
   res.status(200).json({

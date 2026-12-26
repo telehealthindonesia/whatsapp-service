@@ -914,6 +914,59 @@
         }
       }
 
+      const AUTO_POLL_INTERVAL_MS = 12000;
+      let autoPollTimer = null;
+      let autoPollBusy = false;
+
+      function stopAutoPoll() {
+        if (autoPollTimer !== null) {
+          clearInterval(autoPollTimer);
+          autoPollTimer = null;
+        }
+      }
+
+      async function runAutoPollTick() {
+        if (document.hidden || autoPollBusy) return;
+        if (!state.invoice || !isInvoicePayable(state.invoice) || !state.canWrite || !state.invoice.midtrans?.order_id) {
+          stopAutoPoll();
+          return;
+        }
+        autoPollBusy = true;
+        try {
+          const prevStatus = state.invoice.status;
+          const res = await fetch(`/api/invoices/${encodeURIComponent(invoiceId)}/sync`, {
+            method: 'POST',
+            credentials: 'same-origin',
+          });
+          if (!res.ok) return;
+          const body = await res.json();
+          const nextStatus = body?.data?.invoice?.status;
+          if (!body?.success || !nextStatus) return;
+
+          if (nextStatus === 'paid') {
+            stopAutoPoll();
+            showToast('Pembayaran berhasil! Invoice telah LUNAS.', 'success');
+            await loadInvoice();
+          } else if (nextStatus !== prevStatus) {
+            await loadInvoice();
+          }
+        } catch {
+          // Abaikan error sementara saat polling otomatis
+        } finally {
+          autoPollBusy = false;
+        }
+      }
+
+      function scheduleAutoPoll() {
+        stopAutoPoll();
+        if (!state.invoice || !isInvoicePayable(state.invoice) || !state.canWrite || !state.invoice.midtrans?.order_id) {
+          return;
+        }
+        autoPollTimer = setInterval(runAutoPollTick, AUTO_POLL_INTERVAL_MS);
+      }
+
+      window.addEventListener('beforeunload', stopAutoPoll);
+
       async function syncStatus(silent = false) {
         try {
           const res = await fetch(`/api/invoices/${encodeURIComponent(invoiceId)}/sync`, {
@@ -1125,6 +1178,7 @@
             </div>
             <div style="margin-top:12px;">
               <button type="button" id="btnPanelSync" style="width:100%;">Saya Sudah Bayar — Cek Status</button>
+              ${state.canWrite && mt.order_id ? '<div style="margin-top:8px;font-size:12px;color:#64748b;text-align:center;">Status pembayaran diperiksa otomatis setiap 12 detik.</div>' : ''}
             </div>
           `;
 
@@ -1171,6 +1225,7 @@
         el.loadingState.classList.add('hidden');
         el.errorState.classList.add('hidden');
         el.invoiceLayout.classList.remove('hidden');
+        scheduleAutoPoll();
       }
 
       function highlightCurrentChannel(channel) {
