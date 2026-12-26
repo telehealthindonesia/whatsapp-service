@@ -68,6 +68,8 @@ const limitsSchema = z
     max_messages_per_month: limitNumberSchema,
     max_api_keys: limitNumberSchema,
     allow_broadcast: z.boolean().optional(),
+    max_contacts: limitNumberSchema,
+    max_contact_groups: limitNumberSchema,
   })
   .optional();
 

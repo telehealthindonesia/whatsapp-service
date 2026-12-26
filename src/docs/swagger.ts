@@ -21,10 +21,12 @@ export const swaggerSpec = {
     { name: 'Session', description: 'Manajemen sesi WhatsApp (QR, Pairing Code, Restart, Logout)' },
     { name: 'Messages', description: 'Pengiriman pesan teks, media, lokasi, status antrean, dan riwayat chat' },
     { name: 'Contacts', description: 'Manajemen daftar contact per-user (CRUD & import CSV)' },
+    { name: 'Contact Groups', description: 'Manajemen grup contact per-user dan pengelolaan member grup (many-to-many)' },
     { name: 'API Keys', description: 'Manajemen API Key dinamis (buat, edit, rotasi, status, masa berlaku, callback webhook)' },
     { name: 'Users', description: 'Manajemen user dinamis di database (role, status, dan login Google OAuth)' },
     { name: 'Monitoring', description: 'Monitoring terpusat seluruh sesi WhatsApp user, antrean BullMQ, dan aktivitas API Key (khusus admin)' },
     { name: 'Tarif Langganan', description: 'Manajemen tarif langganan WhatsApp Service (CRUD khusus Super Admin; lihat tarif untuk role lain dan publik)' },
+    { name: 'Voucher', description: 'Manajemen voucher diskon nominal & persentase oleh Super Admin, serta validasi & promo tersedia saat checkout user' },
     { name: 'Dashboard Auth', description: 'Autentikasi (lokal & Google OAuth) dan manajemen akun dashboard' },
   ],
   components: {
@@ -61,6 +63,8 @@ export const swaggerSpec = {
           max_sessions: { type: 'integer', nullable: true, example: 5 },
           max_messages_per_month: { type: 'integer', nullable: true, example: 50000 },
           max_api_keys: { type: 'integer', nullable: true, example: 10 },
+          max_contacts: { type: 'integer', nullable: true, example: 1000 },
+          max_contact_groups: { type: 'integer', nullable: true, example: 20 },
           allow_broadcast: { type: 'boolean', example: true },
         },
       },
@@ -176,7 +180,32 @@ export const swaggerSpec = {
           name: { type: 'string', example: 'Budi Santoso' },
           phone: { type: 'string', example: '6281234567890' },
           email: { type: 'string', format: 'email', nullable: true, example: 'budi@example.com' },
+          company: { type: 'string', nullable: true, example: 'PT Maju Jaya' },
+          city: { type: 'string', nullable: true, example: 'Jakarta' },
+          notes: { type: 'string', nullable: true, example: 'Pelanggan prioritas' },
           tags: { type: 'array', items: { type: 'string' }, example: ['vip', 'customer'] },
+          group_ids: {
+            type: 'array',
+            items: { type: 'string' },
+            example: ['cgrp_a1b2c3d4e5f60708'],
+          },
+          is_unsubscribed: { type: 'boolean', example: false },
+          wa_verified: { type: 'boolean', nullable: true, example: true },
+          wa_checked_at: { type: 'string', format: 'date-time', nullable: true },
+          created_at: { type: 'string', format: 'date-time' },
+          updated_at: { type: 'string', format: 'date-time' },
+        },
+      },
+      ContactGroupRecord: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', example: 'cgrp_a1b2c3d4e5f60708' },
+          user_id: { type: 'string', example: 'usr_a1b2c3d4e5f60708' },
+          name: { type: 'string', example: 'Pelanggan VIP' },
+          description: { type: 'string', nullable: true, example: 'Daftar pelanggan prioritas' },
+          color: { type: 'string', example: '#25d366' },
+          member_count: { type: 'integer', example: 12 },
+          member_ids: { type: 'array', items: { type: 'string' } },
           created_at: { type: 'string', format: 'date-time' },
           updated_at: { type: 'string', format: 'date-time' },
         },
@@ -217,10 +246,91 @@ export const swaggerSpec = {
       },
     },
 
+    '/api/session/list': {
+      get: {
+        tags: ['Session'],
+        summary: 'Daftar seluruh slot sesi WhatsApp milik akun beserta kuota paket',
+        responses: {
+          '200': { description: 'Daftar sesi WhatsApp dan ringkasan kuota slot sesi' },
+          '401': { description: 'Unauthorized' },
+        },
+      },
+      post: {
+        tags: ['Session'],
+        summary: 'Tambah slot sesi WhatsApp baru (dibatasi kuota max_sessions paket aktif)',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['name'],
+                properties: {
+                  name: { type: 'string', minLength: 2, maxLength: 60, example: 'CS Jakarta' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '201': { description: 'Slot sesi baru berhasil dibuat' },
+          '403': { description: 'Kuota slot sesi penuh atau belum memiliki langganan aktif' },
+        },
+      },
+    },
+
+    '/api/session/list/{sessionId}': {
+      patch: {
+        tags: ['Session'],
+        summary: 'Ubah nama sesi atau jadikan sebagai sesi default',
+        parameters: [
+          { name: 'sessionId', in: 'path', required: true, schema: { type: 'string', example: 'ses_a1b2c3d4e5f67890' } },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  name: { type: 'string', example: 'Sales Utama' },
+                  is_default: { type: 'boolean', example: true },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Sesi berhasil diperbarui' },
+          '404': { description: 'Sesi tidak ditemukan' },
+        },
+      },
+      delete: {
+        tags: ['Session'],
+        summary: 'Hapus slot sesi WhatsApp (logout + hapus kredensial)',
+        parameters: [
+          { name: 'sessionId', in: 'path', required: true, schema: { type: 'string', example: 'ses_a1b2c3d4e5f67890' } },
+        ],
+        responses: {
+          '200': { description: 'Sesi berhasil dihapus' },
+          '400': { description: 'Minimal harus tersisa 1 sesi' },
+        },
+      },
+    },
+
     '/api/session/status': {
       get: {
         tags: ['Session'],
         summary: 'Cek status koneksi WhatsApp',
+        parameters: [
+          {
+            name: 'sessionId',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', example: 'ses_a1b2c3d4e5f67890' },
+            description: 'Opsional: ID sesi tertentu dari GET /api/session/list (kosong = sesi default).',
+          },
+        ],
         responses: {
           '200': {
             description: 'Informasi status sesi saat ini',
@@ -269,6 +379,13 @@ export const swaggerSpec = {
         tags: ['Session'],
         summary: 'Ambil QR Code untuk login WhatsApp',
         parameters: [
+          {
+            name: 'sessionId',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', example: 'ses_a1b2c3d4e5f67890' },
+            description: 'Opsional: ID sesi tertentu (kosong = sesi default).',
+          },
           {
             name: 'format',
             in: 'query',
@@ -326,6 +443,11 @@ export const swaggerSpec = {
                     minLength: 8,
                     example: '6281234567890',
                     description: 'Nomor WhatsApp format internasional (tanpa +)',
+                  },
+                  sessionId: {
+                    type: 'string',
+                    example: 'ses_a1b2c3d4e5f67890',
+                    description: 'Opsional: ID sesi tertentu dari GET /api/session/list (kosong = sesi default).',
                   },
                 },
               },
@@ -434,6 +556,11 @@ export const swaggerSpec = {
                     type: 'string',
                     example: 'Halo, ini pesan uji coba dari TSI WhatsApp Service.',
                   },
+                  sessionId: {
+                    type: 'string',
+                    example: 'ses_a1b2c3d4e5f67890',
+                    description: 'Opsional (alias: session_id): ID sesi pengirim dari GET /api/session/list. Jika kosong, menggunakan sesi default.',
+                  },
                   delayMs: {
                     type: 'number',
                     example: 2000,
@@ -480,6 +607,11 @@ export const swaggerSpec = {
                 required: ['to', 'mediaUrl'],
                 properties: {
                   to: { type: 'string', example: '6281234567890' },
+                  sessionId: {
+                    type: 'string',
+                    example: 'ses_a1b2c3d4e5f67890',
+                    description: 'Opsional (alias: session_id): ID sesi pengirim (kosong = sesi default).',
+                  },
                   type: {
                     type: 'string',
                     enum: ['image', 'document', 'video', 'audio'],
@@ -1072,7 +1204,14 @@ export const swaggerSpec = {
             in: 'query',
             required: false,
             schema: { type: 'string' },
-            description: 'Filter berdasarkan tag/grup contact',
+            description: 'Filter berdasarkan tag contact',
+          },
+          {
+            name: 'groupId',
+            in: 'query',
+            required: false,
+            schema: { type: 'string' },
+            description: 'Filter berdasarkan ID grup contact (cgrp_...)',
           },
         ],
         responses: {
@@ -1106,6 +1245,8 @@ export const swaggerSpec = {
                   name: { type: 'string', example: 'Budi Santoso' },
                   phone: { type: 'string', example: '081234567890' },
                   email: { type: 'string', format: 'email', nullable: true, example: 'budi@example.com' },
+                  tags: { type: 'array', items: { type: 'string' } },
+                  groupIds: { type: 'array', items: { type: 'string' }, example: ['cgrp_a1b2c3d4e5f60708'] },
                 },
               },
             },
@@ -1151,7 +1292,14 @@ export const swaggerSpec = {
                 type: 'object',
                 required: ['template'],
                 properties: {
-                  template: { type: 'string', example: 'Halo {{name}}, ada info terbaru untuk Anda.' },
+                  template: { type: 'string', example: 'Halo {{name}} dari {{company}} ({{city}}), ada info terbaru.' },
+                  sessionId: {
+                    type: 'string',
+                    example: 'ses_a1b2c3d4e5f67890',
+                    description: 'Opsional (alias: session_id): ID sesi pengirim (kosong = sesi default).',
+                  },
+                  groupId: { type: 'string', example: 'cgrp_a1b2c3d4e5f60708' },
+                  groupIds: { type: 'array', items: { type: 'string' } },
                   tag: { type: 'string', example: 'vip' },
                   contactIds: { type: 'array', items: { type: 'string' } },
                   allContacts: { type: 'boolean', example: false },
@@ -1238,6 +1386,148 @@ export const swaggerSpec = {
         responses: {
           '200': { description: 'Contact berhasil dihapus' },
           '404': { description: 'Contact tidak ditemukan' },
+        },
+      },
+    },
+
+    '/api/contact-groups': {
+      get: {
+        tags: ['Contact Groups'],
+        summary: 'Daftar grup contact milik user',
+        parameters: [
+          {
+            name: 'search',
+            in: 'query',
+            required: false,
+            schema: { type: 'string' },
+            description: 'Cari grup berdasarkan nama atau deskripsi',
+          },
+        ],
+        responses: {
+          '200': { description: 'Daftar grup contact beserta jumlah member' },
+        },
+      },
+      post: {
+        tags: ['Contact Groups'],
+        summary: 'Buat grup contact baru',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['name'],
+                properties: {
+                  name: { type: 'string', example: 'Pelanggan VIP' },
+                  description: { type: 'string', nullable: true, example: 'Daftar pelanggan prioritas' },
+                  color: { type: 'string', example: '#25d366' },
+                  contactIds: { type: 'array', items: { type: 'string' } },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '201': { description: 'Grup contact berhasil dibuat' },
+          '409': { description: 'Nama grup sudah digunakan' },
+        },
+      },
+    },
+
+    '/api/contact-groups/{id}': {
+      get: {
+        tags: ['Contact Groups'],
+        summary: 'Detail grup contact beserta daftar member-nya',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': { description: 'Detail grup contact' },
+          '404': { description: 'Grup tidak ditemukan' },
+        },
+      },
+      patch: {
+        tags: ['Contact Groups'],
+        summary: 'Perbarui nama, deskripsi, atau warna grup contact',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': { description: 'Grup contact berhasil diperbarui' },
+          '404': { description: 'Grup tidak ditemukan' },
+        },
+      },
+      delete: {
+        tags: ['Contact Groups'],
+        summary: 'Hapus grup contact dan lepaskan dari semua member',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': { description: 'Grup contact berhasil dihapus' },
+          '404': { description: 'Grup tidak ditemukan' },
+        },
+      },
+    },
+
+    '/api/contact-groups/{id}/members': {
+      post: {
+        tags: ['Contact Groups'],
+        summary: 'Tambahkan contact yang sudah ada sebagai member grup',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['contactIds'],
+                properties: {
+                  contactIds: { type: 'array', items: { type: 'string' } },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Contact berhasil ditambahkan ke grup' },
+        },
+      },
+    },
+
+    '/api/contact-groups/{id}/members/new-contact': {
+      post: {
+        tags: ['Contact Groups'],
+        summary: 'Input contact baru dan otomatis di-tag ke grup ini',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['name', 'phone'],
+                properties: {
+                  name: { type: 'string', example: 'Andi Wijaya' },
+                  phone: { type: 'string', example: '081234567899' },
+                  email: { type: 'string', format: 'email', nullable: true },
+                  tags: { type: 'array', items: { type: 'string' } },
+                  attachIfExists: { type: 'boolean', example: true },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '201': { description: 'Contact baru berhasil dibuat dan ditambahkan ke grup' },
+        },
+      },
+    },
+
+    '/api/contact-groups/{id}/members/{contactId}': {
+      delete: {
+        tags: ['Contact Groups'],
+        summary: 'Keluarkan satu member dari grup contact',
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'contactId', in: 'path', required: true, schema: { type: 'string' } },
+        ],
+        responses: {
+          '200': { description: 'Member berhasil dikeluarkan dari grup' },
         },
       },
     },
@@ -1577,6 +1867,93 @@ export const swaggerSpec = {
           '200': { description: 'Webhook diproses' },
           '403': { description: 'Signature key tidak valid' },
         },
+      },
+    },
+
+    '/api/vouchers/available': {
+      get: {
+        tags: ['Voucher'],
+        summary: 'Daftar voucher publik aktif yang tersedia untuk checkout user',
+        parameters: [
+          { name: 'tarif_id', in: 'query', schema: { type: 'string' } },
+          { name: 'qty', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 36 } },
+          { name: 'invoice_type', in: 'query', schema: { type: 'string', enum: ['initial', 'renewal'] } },
+        ],
+        responses: { '200': { description: 'Daftar voucher publik beserta estimasi potongan' } },
+      },
+    },
+
+    '/api/vouchers/validate': {
+      post: {
+        tags: ['Voucher'],
+        summary: 'Validasi kode voucher & simulasi potongan sebelum checkout (dilengkapi rate-limit)',
+        responses: {
+          '200': { description: 'Voucher valid beserta rincian subtotal, discount_amount, total_amount' },
+          '400': { description: 'Syarat voucher tidak terpenuhi' },
+          '404': { description: 'Kode voucher tidak ditemukan' },
+          '409': { description: 'Kuota voucher habis atau batas per akun tercapai' },
+          '429': { description: 'Terlalu banyak percobaan validasi' },
+        },
+      },
+    },
+
+    '/api/vouchers/generate-code': {
+      get: {
+        tags: ['Voucher'],
+        summary: 'Generate kode voucher acak (khusus Super Admin)',
+        parameters: [{ name: 'prefix', in: 'query', schema: { type: 'string' } }],
+        responses: { '200': { description: 'Kode voucher acak' } },
+      },
+    },
+
+    '/api/vouchers': {
+      get: {
+        tags: ['Voucher'],
+        summary: 'Daftar seluruh voucher & ringkasan KPI (khusus Super Admin)',
+        parameters: [
+          { name: 'status', in: 'query', schema: { type: 'string', enum: ['active', 'inactive', 'scheduled', 'expired', 'exhausted'] } },
+          { name: 'discount_type', in: 'query', schema: { type: 'string', enum: ['fixed', 'percentage'] } },
+          { name: 'search', in: 'query', schema: { type: 'string' } },
+        ],
+        responses: { '200': { description: 'Daftar voucher & KPI' } },
+      },
+      post: {
+        tags: ['Voucher'],
+        summary: 'Buat voucher baru nominal atau persentase (khusus Super Admin)',
+        responses: {
+          '201': { description: 'Voucher berhasil dibuat' },
+          '409': { description: 'Kode voucher sudah digunakan' },
+        },
+      },
+    },
+
+    '/api/vouchers/{id}': {
+      get: {
+        tags: ['Voucher'],
+        summary: 'Detail 1 voucher (khusus Super Admin)',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { '200': { description: 'Detail voucher' }, '404': { description: 'Tidak ditemukan' } },
+      },
+      patch: {
+        tags: ['Voucher'],
+        summary: 'Perbarui voucher (kode & skema diskon dikunci jika sudah pernah dipakai; khusus Super Admin)',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { '200': { description: 'Voucher diperbarui' }, '409': { description: 'Field terkunci karena sudah dipakai' } },
+      },
+      delete: {
+        tags: ['Voucher'],
+        summary: 'Hapus voucher yang belum pernah dipakai (khusus Super Admin)',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { '200': { description: 'Voucher dihapus' }, '409': { description: 'Sudah pernah dipakai, nonaktifkan saja' } },
+      },
+    },
+
+    '/api/vouchers/{id}/usages': {
+      get: {
+        tags: ['Voucher'],
+        summary: 'Daftar riwayat penggunaan voucher (reserved/redeemed/released; khusus Super Admin)',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { '200': { description: 'Daftar penggunaan voucher' } },
       },
     },
   },

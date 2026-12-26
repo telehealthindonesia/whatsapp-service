@@ -13,10 +13,12 @@ import dashboardAuthRoutes from './routes/dashboardAuthRoutes.js';
 import publicTarifRoutes from './routes/publicTarifRoutes.js';
 import midtransWebhookRoutes from './routes/midtransWebhookRoutes.js';
 import { getDashboardSession, hasDashboardSession, isAdminRole } from './services/dashboardAuth.js';
+import { hasActiveSubscriptionForUser } from './services/quotaService.js';
 import { getMidtransOrigins } from './services/midtransService.js';
 import { swaggerSpec } from './docs/swagger.js';
 import { initReportScheduler } from './queues/reportScheduler.js';
 import { initSubscriptionScheduler } from './queues/subscriptionScheduler.js';
+import { hydrateSessionOwners } from './services/waSessionService.js';
 
 import fs from 'fs';
 
@@ -126,11 +128,20 @@ app.use(
   })
 );
 
+const SUBSCRIPTION_REQUIRED_HTML_FILES = new Set([
+  '/index.html',
+  '/messages.html',
+  '/reports.html',
+  '/api-keys.html',
+  '/broadcast.html',
+]);
+
 async function sendDashboardPage(
   req: express.Request,
   res: express.Response,
   page: string,
-  requiredAccess: 'any' | 'admin' | 'super_admin' = 'any'
+  requiredAccess: 'any' | 'admin' | 'super_admin' = 'any',
+  requireActiveSubscription = false
 ): Promise<void> {
   const user = await getDashboardSession(req);
   if (!user) {
@@ -148,12 +159,17 @@ async function sendDashboardPage(
     return;
   }
 
+  if (requireActiveSubscription && !(await hasActiveSubscriptionForUser(user))) {
+    res.redirect('/subscriptions');
+    return;
+  }
+
   res.setHeader('Cache-Control', 'no-store');
   res.sendFile(path.join(publicDir, page));
 }
 
 app.get('/', async (req, res) => {
-  await sendDashboardPage(req, res, 'index.html', 'any');
+  await sendDashboardPage(req, res, 'index.html', 'any', true);
 });
 
 app.get('/settings', async (req, res) => {
@@ -161,7 +177,7 @@ app.get('/settings', async (req, res) => {
 });
 
 app.get('/api-keys', async (req, res) => {
-  await sendDashboardPage(req, res, 'api-keys.html', 'any');
+  await sendDashboardPage(req, res, 'api-keys.html', 'any', true);
 });
 
 app.get('/users', async (req, res) => {
@@ -173,7 +189,7 @@ app.get('/contacts', async (req, res) => {
 });
 
 app.get('/broadcast', async (req, res) => {
-  await sendDashboardPage(req, res, 'broadcast.html', 'any');
+  await sendDashboardPage(req, res, 'broadcast.html', 'any', true);
 });
 
 app.get('/monitoring', async (req, res) => {
@@ -181,11 +197,11 @@ app.get('/monitoring', async (req, res) => {
 });
 
 app.get('/messages', async (req, res) => {
-  await sendDashboardPage(req, res, 'messages.html', 'any');
+  await sendDashboardPage(req, res, 'messages.html', 'any', true);
 });
 
 app.get('/reports', async (req, res) => {
-  await sendDashboardPage(req, res, 'reports.html', 'any');
+  await sendDashboardPage(req, res, 'reports.html', 'any', true);
 });
 
 app.get('/chat', async (req, res) => {
@@ -196,8 +212,24 @@ app.get('/tarif', async (req, res) => {
   await sendDashboardPage(req, res, 'tarif.html', 'any');
 });
 
+app.get('/vouchers', async (req, res) => {
+  await sendDashboardPage(req, res, 'vouchers.html', 'super_admin');
+});
+
+app.get('/vouchers/:id', async (req, res) => {
+  await sendDashboardPage(req, res, 'voucher-detail.html', 'super_admin');
+});
+
 app.get('/subscriptions', async (req, res) => {
   await sendDashboardPage(req, res, 'subscriptions.html', 'any');
+});
+
+app.get('/admin/subscriptions', async (req, res) => {
+  await sendDashboardPage(req, res, 'admin-subscriptions.html', 'super_admin');
+});
+
+app.get('/admin/subscriptions/:id', async (req, res) => {
+  await sendDashboardPage(req, res, 'admin-subscription-detail.html', 'super_admin');
 });
 
 app.get('/subscriptions/:id', async (req, res) => {
@@ -219,8 +251,17 @@ app.use(async (req, res, next) => {
     return;
   }
 
-  if (!(await hasDashboardSession(req))) {
+  const user = await getDashboardSession(req);
+  if (!user) {
     res.redirect('/login');
+    return;
+  }
+
+  if (
+    SUBSCRIPTION_REQUIRED_HTML_FILES.has(req.path.toLowerCase()) &&
+    !(await hasActiveSubscriptionForUser(user))
+  ) {
+    res.redirect('/subscriptions');
     return;
   }
 
@@ -249,6 +290,7 @@ const server = app.listen(config.port, async () => {
     }
   }
 
+  await hydrateSessionOwners();
   await whatsAppCore.initAll();
   await initReportScheduler();
   await initSubscriptionScheduler();
@@ -266,7 +308,7 @@ async function gracefulShutdown(signal: string) {
   try {
     await Promise.race([
       whatsAppCore.shutdownAll(),
-      new Promise((resolve) => setTimeout(resolve, 6000)),
+      new Promise((resolve) => setTimeout(resolve, config.baileys.shutdownTimeoutMs)),
     ]);
   } catch (err) {
     logger.error({ err }, 'Error while shutting down WhatsApp sessions');

@@ -16,6 +16,8 @@
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>',
     tarif:
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>',
+    vouchers:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/></svg>',
     subscriptions:
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/></svg>',
     billing:
@@ -68,38 +70,93 @@
     const overlayEl = document.getElementById('sidebarOverlay');
     const topbarEl = document.getElementById('appTopbar');
 
+    const SUPER_ADMIN_ONLY_PATHS = ['/monitoring', '/users', '/admin/subscriptions', '/vouchers', '/settings'];
+    const SUBSCRIPTION_REQUIRED_PATHS = ['/', '/messages', '/broadcast', '/reports', '/api-keys'];
+    const isAdminPage = SUPER_ADMIN_ONLY_PATHS.some(
+      (p) => pathname === p || pathname.startsWith(`${p}/`)
+    );
+    const isSubscriptionRequiredPage = SUBSCRIPTION_REQUIRED_PATHS.some((p) =>
+      p === '/' ? pathname === '/' : pathname === p || pathname.startsWith(`${p}/`)
+    );
+    const MODE_STORAGE_KEY = 'tsi_sidebar_mode';
+    const ROLE_HINT_KEY = 'tsi_is_super_admin';
+    const SUB_HINT_KEY = 'tsi_has_active_sub';
+
+    const applySubscriptionVisibility = (hasActive, isSuperAdminFlag) => {
+      const allowed = Boolean(isSuperAdminFlag || hasActive);
+      try {
+        localStorage.setItem(SUB_HINT_KEY, allowed ? '1' : '0');
+      } catch {}
+
+      if (sidebarEl) {
+        sidebarEl.querySelectorAll('[data-requires-subscription="1"]').forEach((el) => {
+          el.classList.toggle('hidden-by-subscription', !allowed);
+        });
+
+        const brandLink = document.getElementById('sidebarBrandLink');
+        if (brandLink) {
+          const currentMode = localStorage.getItem(MODE_STORAGE_KEY) || 'super_admin';
+          if (!(isSuperAdminFlag && currentMode !== 'user')) {
+            brandLink.setAttribute('href', allowed ? '/' : '/subscriptions');
+          }
+        }
+      }
+    };
+
     if (sidebarEl) {
+      const hintSuper = localStorage.getItem(ROLE_HINT_KEY) === '1';
+      const hintActiveSub = hintSuper || localStorage.getItem(SUB_HINT_KEY) === '1';
+      const savedMode = localStorage.getItem(MODE_STORAGE_KEY) || 'super_admin';
+      const preHideUserGroup = hintSuper && savedMode !== 'user';
+      const subHiddenClass = hintActiveSub ? '' : 'hidden-by-subscription';
+      const defaultBrandHref =
+        hintSuper && savedMode !== 'user'
+          ? '/monitoring'
+          : hintActiveSub
+            ? '/'
+            : '/subscriptions';
+
       sidebarEl.innerHTML = `
-        <a href="/" class="sidebar-brand">
+        <a href="${defaultBrandHref}" class="sidebar-brand" id="sidebarBrandLink">
           <div class="sidebar-logo">WA</div>
           <div class="sidebar-brand-text">
             <strong>TSI WhatsApp</strong>
-            <span>Gateway Console</span>
+            <span id="sidebarBrandSub">${hintSuper && savedMode !== 'user' ? 'Super Admin Console' : 'Gateway Console'}</span>
           </div>
         </a>
 
+        <div id="sidebarModeSwitcher" class="sidebar-mode-switcher ${hintSuper ? '' : 'hidden-by-role'}">
+          <div class="sidebar-mode-track" role="tablist" aria-label="Mode Menu">
+            <button type="button" class="sidebar-mode-btn ${savedMode !== 'user' ? 'active' : ''}" data-mode="super_admin" role="tab">Super Admin</button>
+            <button type="button" class="sidebar-mode-btn ${savedMode === 'user' ? 'active' : ''}" data-mode="user" role="tab">Menu User</button>
+          </div>
+        </div>
+
         <nav class="sidebar-nav" aria-label="Menu Utama">
-          <div>
-            <div class="sidebar-group-title">Utama</div>
+          <div id="sidebarUserGroup" class="${preHideUserGroup ? 'hidden-by-role' : ''}">
+            <div class="sidebar-group-title">Menu User</div>
             <div class="sidebar-links">
-              <a href="/" class="sidebar-link ${isActive('/')}">${ICONS.dashboard}<span>Dashboard</span></a>
+              <a href="/" data-requires-subscription="1" class="sidebar-link ${subHiddenClass} ${isActive('/')}">${ICONS.dashboard}<span>Dashboard</span></a>
               <a href="/chat" class="sidebar-link ${isActive('/chat')}">${ICONS.chat}<span>Chat Internal</span></a>
-              <a href="/messages" class="sidebar-link ${isActive('/messages')}">${ICONS.messages}<span>Chat Log</span></a>
+              <a href="/messages" data-requires-subscription="1" class="sidebar-link ${subHiddenClass} ${isActive('/messages')}">${ICONS.messages}<span>Chat Log</span></a>
               <a href="/contacts" class="sidebar-link ${isActive('/contacts')}">${ICONS.contacts}<span>Contacts</span></a>
-              <a href="/broadcast" class="sidebar-link ${isActive('/broadcast')}">${ICONS.broadcast}<span>Broadcast</span></a>
-              <a href="/reports" class="sidebar-link ${isActive('/reports')}">${ICONS.reports}<span>Laporan</span></a>
-              <a href="/api-keys" class="sidebar-link ${isActive('/api-keys')}">${ICONS.apikeys}<span>API Keys</span></a>
+              <a href="/broadcast" data-requires-subscription="1" class="sidebar-link ${subHiddenClass} ${isActive('/broadcast')}">${ICONS.broadcast}<span>Broadcast</span></a>
+              <a href="/reports" data-requires-subscription="1" class="sidebar-link ${subHiddenClass} ${isActive('/reports')}">${ICONS.reports}<span>Laporan</span></a>
+              <a href="/api-keys" data-requires-subscription="1" class="sidebar-link ${subHiddenClass} ${isActive('/api-keys')}">${ICONS.apikeys}<span>API Keys</span></a>
               <a href="/tarif" class="sidebar-link ${isActive('/tarif')}">${ICONS.tarif}<span>Tarif Langganan</span></a>
               <a href="/subscriptions" class="sidebar-link ${isActive('/subscriptions')}">${ICONS.subscriptions}<span>Langganan Saya</span></a>
               <a href="/billing" class="sidebar-link ${isActive('/billing')}">${ICONS.billing}<span>Billing</span></a>
             </div>
           </div>
 
-          <div id="sidebarAdminGroup" class="hidden-by-role">
-            <div class="sidebar-group-title">Administrasi</div>
+          <div id="sidebarAdminGroup" class="${hintSuper && savedMode !== 'user' ? '' : 'hidden-by-role'}">
+            <div class="sidebar-group-title" id="sidebarAdminTitle">${hintSuper ? 'Super Admin' : 'Administrasi'}</div>
             <div class="sidebar-links">
               <a href="/monitoring" id="sideNavMonitoring" class="sidebar-link ${isActive('/monitoring')}">${ICONS.monitoring}<span>Monitoring</span></a>
               <a href="/users" id="sideNavUsers" class="sidebar-link ${isActive('/users')}">${ICONS.users}<span>Manajemen User</span></a>
+              <a href="/admin/subscriptions" id="sideNavAdminSubscriptions" class="sidebar-link hidden-by-role ${isActive('/admin/subscriptions')}">${ICONS.subscriptions}<span>Manajemen Langganan</span></a>
+              <a href="/tarif" id="sideNavAdminTarif" class="sidebar-link hidden-by-role ${isActive('/tarif')}">${ICONS.tarif}<span>Tarif Langganan</span></a>
+              <a href="/vouchers" id="sideNavVouchers" class="sidebar-link hidden-by-role ${isActive('/vouchers')}">${ICONS.vouchers}<span>Manajemen Voucher</span></a>
               <a href="/settings" id="sideNavSettings" class="sidebar-link hidden-by-role ${isActive('/settings')}">${ICONS.settings}<span>Settings Admin</span></a>
             </div>
           </div>
@@ -163,6 +220,11 @@
     if (logoutBtn) {
       logoutBtn.addEventListener('click', async () => {
         try {
+          localStorage.removeItem(ROLE_HINT_KEY);
+          localStorage.removeItem(MODE_STORAGE_KEY);
+          localStorage.removeItem(SUB_HINT_KEY);
+        } catch {}
+        try {
           await fetch('/api/auth/logout', {
             method: 'POST',
             credentials: 'same-origin',
@@ -185,7 +247,18 @@
       if (user) {
         const isAdmin = user.role === 'super_admin' || user.role === 'admin';
         const isSuperAdmin = user.role === 'super_admin';
+        const hasActiveSubscription = isSuperAdmin || Boolean(body?.hasActiveSubscription);
         const roleLabel = isSuperAdmin ? 'Super Admin' : user.role;
+
+        window.setAppLayoutSubscriptionState = (hasActive) => {
+          applySubscriptionVisibility(Boolean(hasActive), isSuperAdmin);
+        };
+        applySubscriptionVisibility(hasActiveSubscription, isSuperAdmin);
+
+        if (!hasActiveSubscription && isSubscriptionRequiredPage) {
+          window.location.replace('/subscriptions');
+          return null;
+        }
 
         const nameEl = document.getElementById('sidebarUserName');
         const roleEl = document.getElementById('sidebarUserRole');
@@ -201,13 +274,82 @@
           }
         }
 
-        if (isAdmin) {
-          const adminGroup = document.getElementById('sidebarAdminGroup');
-          if (adminGroup) adminGroup.classList.remove('hidden-by-role');
-        }
+        const userGroup = document.getElementById('sidebarUserGroup');
+        const adminGroup = document.getElementById('sidebarAdminGroup');
+        const adminTitle = document.getElementById('sidebarAdminTitle');
+        const switcherEl = document.getElementById('sidebarModeSwitcher');
+        const brandLink = document.getElementById('sidebarBrandLink');
+        const brandSub = document.getElementById('sidebarBrandSub');
+
         if (isSuperAdmin) {
+          try {
+            localStorage.setItem(ROLE_HINT_KEY, '1');
+          } catch {}
+
           const settingsLink = document.getElementById('sideNavSettings');
+          const vouchersLink = document.getElementById('sideNavVouchers');
+          const adminTarifLink = document.getElementById('sideNavAdminTarif');
+          const adminSubscriptionsLink = document.getElementById('sideNavAdminSubscriptions');
           if (settingsLink) settingsLink.classList.remove('hidden-by-role');
+          if (vouchersLink) vouchersLink.classList.remove('hidden-by-role');
+          if (adminTarifLink) adminTarifLink.classList.remove('hidden-by-role');
+          if (adminSubscriptionsLink) adminSubscriptionsLink.classList.remove('hidden-by-role');
+          if (adminTitle) adminTitle.textContent = 'Super Admin';
+          if (switcherEl) switcherEl.classList.remove('hidden-by-role');
+
+          const applySuperAdminMode = (mode) => {
+            const normalized = mode === 'user' ? 'user' : 'super_admin';
+            try {
+              localStorage.setItem(MODE_STORAGE_KEY, normalized);
+            } catch {}
+
+            if (normalized === 'super_admin') {
+              if (adminGroup) adminGroup.classList.remove('hidden-by-role');
+              if (userGroup) userGroup.classList.add('hidden-by-role');
+              if (brandLink) brandLink.setAttribute('href', '/monitoring');
+              if (brandSub) brandSub.textContent = 'Super Admin Console';
+            } else {
+              if (userGroup) userGroup.classList.remove('hidden-by-role');
+              if (adminGroup) adminGroup.classList.add('hidden-by-role');
+              if (brandLink) brandLink.setAttribute('href', '/');
+              if (brandSub) brandSub.textContent = 'Gateway Console';
+            }
+
+            if (switcherEl) {
+              switcherEl.querySelectorAll('.sidebar-mode-btn').forEach((btn) => {
+                btn.classList.toggle('active', btn.dataset.mode === normalized);
+              });
+            }
+          };
+
+          const initialMode = localStorage.getItem(MODE_STORAGE_KEY) || 'super_admin';
+          applySuperAdminMode(initialMode);
+
+          if (switcherEl) {
+            switcherEl.addEventListener('click', (e) => {
+              const btn = e.target.closest('.sidebar-mode-btn');
+              if (!btn) return;
+              const targetMode = btn.dataset.mode === 'user' ? 'user' : 'super_admin';
+              applySuperAdminMode(targetMode);
+
+              if (targetMode === 'super_admin' && !isAdminPage && pathname !== '/tarif') {
+                window.location.href = '/monitoring';
+              } else if (targetMode === 'user' && isAdminPage) {
+                window.location.href = '/';
+              }
+            });
+          }
+        } else {
+          try {
+            localStorage.removeItem(ROLE_HINT_KEY);
+          } catch {}
+          if (switcherEl) switcherEl.classList.add('hidden-by-role');
+          if (userGroup) userGroup.classList.remove('hidden-by-role');
+          if (isAdmin && adminGroup) {
+            adminGroup.classList.remove('hidden-by-role');
+          } else if (adminGroup) {
+            adminGroup.classList.add('hidden-by-role');
+          }
         }
 
         // Kirim heartbeat kehadiran online agar user terlihat online di Chat Internal dari halaman mana pun

@@ -41,6 +41,11 @@ export interface ExtractedPaymentDetails {
   expiry_time: string | null;
 }
 
+export interface MidtransDiscountItem {
+  code: string;
+  amount: number;
+}
+
 export interface MidtransCoreChargeInput {
   channel: Exclude<PaymentChannel, 'snap'>;
   orderId: string;
@@ -51,6 +56,7 @@ export interface MidtransCoreChargeInput {
     price: number;
     quantity: number;
   };
+  discount?: MidtransDiscountItem | null;
   customer: {
     name: string;
     email?: string | null;
@@ -68,6 +74,7 @@ export interface MidtransSnapCreateInput {
     price: number;
     quantity: number;
   };
+  discount?: MidtransDiscountItem | null;
   customer: {
     name: string;
     email?: string | null;
@@ -187,19 +194,30 @@ export async function createSnapTransaction(
   const grossAmount = Math.round(input.grossAmount);
   const unitPrice = Math.round(input.item.price);
 
+  const itemDetails: Array<{ id: string; price: number; quantity: number; name: string }> = [
+    {
+      id: input.item.id.slice(0, 50),
+      price: unitPrice,
+      quantity: input.item.quantity,
+      name: truncateItemName(input.item.name),
+    },
+  ];
+  const discountAmt = input.discount ? Math.round(input.discount.amount) : 0;
+  if (input.discount && discountAmt > 0) {
+    itemDetails.push({
+      id: `VOUCHER-${input.discount.code}`.slice(0, 50),
+      price: -discountAmt,
+      quantity: 1,
+      name: truncateItemName(`Diskon Voucher ${input.discount.code}`),
+    });
+  }
+
   const body: Record<string, unknown> = {
     transaction_details: {
       order_id: input.orderId,
       gross_amount: grossAmount,
     },
-    item_details: [
-      {
-        id: input.item.id.slice(0, 50),
-        price: unitPrice,
-        quantity: input.item.quantity,
-        name: truncateItemName(input.item.name),
-      },
-    ],
+    item_details: itemDetails,
     customer_details: {
       first_name: input.customer.name.trim().slice(0, 100) || 'Customer',
       ...(input.customer.email ? { email: input.customer.email.trim() } : {}),
@@ -466,19 +484,30 @@ export async function chargeMidtransCoreTransaction(
   const unitPrice = Math.round(input.item.price);
   const expiryMinutes = Math.max(15, Math.min(10080, Math.floor(input.expiryMinutes ?? 1440)));
 
+  const coreItemDetails: Array<{ id: string; price: number; quantity: number; name: string }> = [
+    {
+      id: input.item.id.slice(0, 50),
+      price: unitPrice,
+      quantity: input.item.quantity,
+      name: truncateItemName(input.item.name),
+    },
+  ];
+  const coreDiscountAmt = input.discount ? Math.round(input.discount.amount) : 0;
+  if (input.discount && coreDiscountAmt > 0) {
+    coreItemDetails.push({
+      id: `VOUCHER-${input.discount.code}`.slice(0, 50),
+      price: -coreDiscountAmt,
+      quantity: 1,
+      name: truncateItemName(`Diskon Voucher ${input.discount.code}`),
+    });
+  }
+
   const body: Record<string, unknown> = {
     transaction_details: {
       order_id: input.orderId,
       gross_amount: grossAmount,
     },
-    item_details: [
-      {
-        id: input.item.id.slice(0, 50),
-        price: unitPrice,
-        quantity: input.item.quantity,
-        name: truncateItemName(input.item.name),
-      },
-    ],
+    item_details: coreItemDetails,
     customer_details: {
       first_name: input.customer.name.trim().slice(0, 100) || 'Customer',
       ...(input.customer.email ? { email: input.customer.email.trim() } : {}),

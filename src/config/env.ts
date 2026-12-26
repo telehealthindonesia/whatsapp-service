@@ -43,6 +43,37 @@ export const config = {
     enableTypingSimulation: process.env.ENABLE_TYPING_SIMULATION !== 'false',
   },
 
+  baileys: {
+    initBatchSize: Math.min(
+      50,
+      Math.max(1, parseInt(process.env.WA_INIT_BATCH_SIZE || '8', 10) || 8)
+    ),
+    initBatchDelayMs: Math.min(
+      30000,
+      Math.max(0, parseInt(process.env.WA_INIT_BATCH_DELAY_MS || '1500', 10) || 1500)
+    ),
+    versionCacheTtlMs: Math.max(
+      60000,
+      parseInt(process.env.WA_VERSION_CACHE_TTL_MS || String(6 * 60 * 60 * 1000), 10) ||
+        6 * 60 * 60 * 1000
+    ),
+    shutdownTimeoutMs: Math.min(
+      120000,
+      Math.max(3000, parseInt(process.env.WA_SHUTDOWN_TIMEOUT_MS || '25000', 10) || 25000)
+    ),
+  },
+
+  queues: {
+    messageWorkerConcurrency: Math.min(
+      200,
+      Math.max(1, parseInt(process.env.MESSAGE_WORKER_CONCURRENCY || '30', 10) || 30)
+    ),
+    webhookWorkerConcurrency: Math.min(
+      200,
+      Math.max(1, parseInt(process.env.WEBHOOK_WORKER_CONCURRENCY || '20', 10) || 20)
+    ),
+  },
+
   rateLimit: {
     apiKeyMaxRequests: parseInt(process.env.API_KEY_RATE_LIMIT_MAX || '60', 10),
     apiKeyWindowSeconds: parseInt(process.env.API_KEY_RATE_LIMIT_WINDOW_SEC || '60', 10),

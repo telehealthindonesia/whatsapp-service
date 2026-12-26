@@ -85,14 +85,14 @@ const MONTHLY_TARIFS: CreateTarifInput[] = [
     billed: 'monthly',
     badge: 'Unlimited',
     features: [
-      'Sesi WhatsApp Unlimited',
+      '10 Nomor WhatsApp Aktif',
       'Pesan / Bulan Unlimited (Fair Use)',
       'API Key & Webhook Unlimited',
       'Broadcast Prioritas & Dedicated Worker',
       'Dukungan Teknis Prioritas (SLA 99,5%)',
     ],
     limits: {
-      max_sessions: null,
+      max_sessions: 10,
       max_messages_per_month: null,
       max_api_keys: null,
       allow_broadcast: true,

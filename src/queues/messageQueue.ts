@@ -1,5 +1,6 @@
 import { Queue, Worker, Job } from 'bullmq';
 import { redisConnection } from './redis.js';
+import { config } from '../config/env.js';
 import { whatsAppCore } from '../core/baileys.js';
 import { logger } from '../utils/logger.js';
 import {
@@ -40,6 +41,7 @@ export type MessageJobType = 'text' | 'image' | 'document' | 'video' | 'audio' |
 
 export interface MessageJobData {
   userId: string;
+  sessionKey?: string;
   dbMessageId?: string | null;
   type: MessageJobType;
   to: string; // JID or normalized phone number
@@ -97,10 +99,7 @@ async function withUserSendLock<T>(userId: string, task: () => Promise<T>): Prom
   }
 }
 
-const workerConcurrency = Math.max(
-  1,
-  parseInt(process.env.MESSAGE_WORKER_CONCURRENCY || '10', 10) || 10
-);
+const workerConcurrency = config.queues.messageWorkerConcurrency;
 
 export const messageWorker = new Worker<MessageJobData>(
   'whatsapp-messages',
@@ -109,16 +108,17 @@ export const messageWorker = new Worker<MessageJobData>(
     if (!ownerUserId) {
       throw new Error('Job missing owner userId; cannot send WhatsApp message.');
     }
+    const targetSessionKey = job.data.sessionKey || ownerUserId;
 
-    return await withUserSendLock(ownerUserId, async () => {
+    return await withUserSendLock(targetSessionKey, async () => {
       logger.info(
-        { jobId: job.id, userId: ownerUserId, type: job.data.type, to: job.data.to },
+        { jobId: job.id, userId: ownerUserId, sessionKey: targetSessionKey, type: job.data.type, to: job.data.to },
         'Processing queued WhatsApp message'
       );
 
-      if (!whatsAppCore.isReady(ownerUserId)) {
+      if (!whatsAppCore.isReady(targetSessionKey)) {
         throw new Error(
-          `WhatsApp milik user ${ownerUserId} belum terhubung. Pesan akan dicoba ulang.`
+          `Sesi WhatsApp (${targetSessionKey}) milik user ${ownerUserId} belum terhubung. Pesan akan dicoba ulang.`
         );
       }
 
@@ -131,7 +131,7 @@ export const messageWorker = new Worker<MessageJobData>(
         case 'text': {
           if (!job.data.text) throw new Error('Text message content is required');
           sentResult = await whatsAppCore.sendRawMessage(
-            ownerUserId,
+            targetSessionKey,
             to,
             { text: job.data.text },
             { delayMs }
@@ -150,7 +150,7 @@ export const messageWorker = new Worker<MessageJobData>(
           }
 
           sentResult = await whatsAppCore.sendRawMessage(
-            ownerUserId,
+            targetSessionKey,
             to,
             {
               image: mediaBuffer,
@@ -172,7 +172,7 @@ export const messageWorker = new Worker<MessageJobData>(
           }
 
           sentResult = await whatsAppCore.sendRawMessage(
-            ownerUserId,
+            targetSessionKey,
             to,
             {
               document: mediaBuffer,
@@ -188,7 +188,7 @@ export const messageWorker = new Worker<MessageJobData>(
         case 'location': {
           if (!job.data.location) throw new Error('Location coordinates are required');
           sentResult = await whatsAppCore.sendRawMessage(
-            ownerUserId,
+            targetSessionKey,
             to,
             {
               location: {

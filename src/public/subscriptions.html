@@ -732,6 +732,17 @@
           <input type="tel" id="fieldNotifyPhone" placeholder="Contoh: 081234567890 (untuk info tagihan &amp; pengingat expired)">
         </div>
 
+        <div class="field" id="voucherFieldWrap">
+          <label for="fieldVoucherCode">Kode Voucher Diskon (Opsional)</label>
+          <div style="display:flex;gap:8px;">
+            <input type="text" id="fieldVoucherCode" maxlength="32" placeholder="Masukkan kode promo (misal: HEMAT50)" style="flex:1;text-transform:uppercase;font-family:'JetBrains Mono',monospace;">
+            <button type="button" id="btnApplyVoucher" class="sm primary">Terapkan</button>
+            <button type="button" id="btnRemoveVoucher" class="sm hidden">Lepas</button>
+          </div>
+          <div id="voucherFeedback" class="muted" style="margin-top:5px;font-size:12px;"></div>
+          <div id="availableVouchersWrap" class="hidden" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;"></div>
+        </div>
+
         <div class="summary-box">
           <div class="summary-row">
             <span class="muted">Paket dipilih</span>
@@ -748,6 +759,10 @@
           <div class="summary-row">
             <span class="muted">Estimasi berlaku s/d</span>
             <span id="sumEstEnd">-</span>
+          </div>
+          <div class="summary-row hidden" id="sumDiscountRow" style="color:#34d399;">
+            <span id="sumDiscountLabel">Diskon Voucher</span>
+            <strong id="sumDiscountAmount">-Rp0</strong>
           </div>
           <div class="summary-row total">
             <span>Total Tagihan</span>
@@ -847,6 +862,7 @@
         snapLoaded: false,
         conflictInvoiceId: null,
         renewTargetSub: null,
+        appliedVoucher: null,
       };
 
       const el = {
@@ -883,10 +899,19 @@
         fieldQty: document.getElementById('fieldQty'),
         qtyUnitHint: document.getElementById('qtyUnitHint'),
         fieldNotifyPhone: document.getElementById('fieldNotifyPhone'),
+        voucherFieldWrap: document.getElementById('voucherFieldWrap'),
+        fieldVoucherCode: document.getElementById('fieldVoucherCode'),
+        btnApplyVoucher: document.getElementById('btnApplyVoucher'),
+        btnRemoveVoucher: document.getElementById('btnRemoveVoucher'),
+        voucherFeedback: document.getElementById('voucherFeedback'),
+        availableVouchersWrap: document.getElementById('availableVouchersWrap'),
         sumPlanName: document.getElementById('sumPlanName'),
         sumUnitPrice: document.getElementById('sumUnitPrice'),
         sumDuration: document.getElementById('sumDuration'),
         sumEstEnd: document.getElementById('sumEstEnd'),
+        sumDiscountRow: document.getElementById('sumDiscountRow'),
+        sumDiscountLabel: document.getElementById('sumDiscountLabel'),
+        sumDiscountAmount: document.getElementById('sumDiscountAmount'),
         sumTotal: document.getElementById('sumTotal'),
         btnSubmitCheckout: document.getElementById('btnSubmitCheckout'),
         conflictBox: document.getElementById('conflictBox'),
@@ -1113,6 +1138,7 @@
 
         const useTrial = canOfferTrial && el.fieldUseTrial.checked;
         el.qtyFieldWrap.classList.toggle('hidden', useTrial);
+        el.voucherFieldWrap.classList.toggle('hidden', useTrial);
 
         const isYearly = tarif.billed === 'yearly';
         el.qtyUnitHint.textContent = isYearly ? 'tahun' : 'bulan';
@@ -1123,6 +1149,7 @@
           el.sumUnitPrice.textContent = 'Rp0 (Free Trial)';
           el.sumDuration.textContent = `${tarif.trial_days} hari Free Trial`;
           el.sumEstEnd.textContent = formatDate(endDate.toISOString());
+          el.sumDiscountRow.classList.add('hidden');
           el.sumTotal.textContent = 'Gratis (Rp0)';
           el.btnSubmitCheckout.textContent = `Mulai Free Trial ${tarif.trial_days} Hari`;
           return;
@@ -1144,10 +1171,139 @@
         const estEnd = addPeriodPreview(baseDate, tarif.billed, qty);
         el.sumEstEnd.textContent = formatDate(estEnd.toISOString());
 
-        const total = Math.round(tarif.price) * qty;
+        const subtotal = Math.round(tarif.price) * qty;
+        let discountAmount = 0;
+        if (state.appliedVoucher && state.appliedVoucher.pricing) {
+          discountAmount = Math.min(subtotal, Math.round(state.appliedVoucher.pricing.discount_amount || 0));
+          el.sumDiscountLabel.textContent = `Diskon (${state.appliedVoucher.voucher.code})`;
+          el.sumDiscountAmount.textContent = `-${formatRp(discountAmount)}`;
+          el.sumDiscountRow.classList.remove('hidden');
+        } else {
+          el.sumDiscountRow.classList.add('hidden');
+        }
+
+        const total = Math.max(0, subtotal - discountAmount);
         el.sumTotal.textContent = total === 0 ? 'Gratis (Rp0)' : formatRp(total);
         el.btnSubmitCheckout.textContent =
-          total === 0 ? 'Aktifkan Langganan Gratis' : 'Terbitkan Invoice & Bayar';
+          total === 0
+            ? state.appliedVoucher
+              ? 'Aktifkan Gratis dengan Voucher'
+              : 'Aktifkan Langganan Gratis'
+            : 'Terbitkan Invoice & Bayar';
+      }
+
+      function clearAppliedVoucher(silent = false) {
+        state.appliedVoucher = null;
+        el.fieldVoucherCode.value = '';
+        el.fieldVoucherCode.disabled = false;
+        el.btnApplyVoucher.classList.remove('hidden');
+        el.btnRemoveVoucher.classList.add('hidden');
+        if (!silent) {
+          el.voucherFeedback.textContent = '';
+          el.voucherFeedback.style.color = '';
+        }
+        updateCheckoutSummary();
+      }
+
+      function getCurrentCheckoutInvoiceType() {
+        if (el.checkoutMode.value === 'renew' && state.renewTargetSub && state.renewTargetSub.activated_at) {
+          return 'renewal';
+        }
+        return 'initial';
+      }
+
+      async function loadAvailableVouchers() {
+        const tarifId = el.fieldTarif.value;
+        const qty = Math.min(36, Math.max(1, parseInt(el.fieldQty.value || '1', 10) || 1));
+        if (!tarifId) {
+          el.availableVouchersWrap.classList.add('hidden');
+          return;
+        }
+        try {
+          const params = new URLSearchParams({
+            tarif_id: tarifId,
+            qty: String(qty),
+            invoice_type: getCurrentCheckoutInvoiceType(),
+          });
+          const res = await fetch(`/api/vouchers/available?${params.toString()}`, { credentials: 'same-origin' });
+          const body = await res.json();
+          const items = Array.isArray(body.data) ? body.data.filter((v) => v.eligible) : [];
+          if (!items.length) {
+            el.availableVouchersWrap.classList.add('hidden');
+            el.availableVouchersWrap.innerHTML = '';
+            return;
+          }
+          el.availableVouchersWrap.classList.remove('hidden');
+          el.availableVouchersWrap.innerHTML =
+            '<span class="muted" style="font-size:11.5px;">Promo tersedia:</span>' +
+            items
+              .slice(0, 5)
+              .map((v) => {
+                const discLbl =
+                  v.discount_type === 'percentage' ? `${v.discount_value}%` : formatRp(v.discount_value);
+                return `<button type="button" class="sm" data-pick-voucher="${escapeHtml(v.code)}" style="background:rgba(16,185,129,0.14);border:1px dashed rgba(16,185,129,0.5);color:#6ee7b7;font-family:'JetBrains Mono',monospace;font-size:11.5px;padding:3px 8px;">${escapeHtml(v.code)} (-${escapeHtml(discLbl)})</button>`;
+              })
+              .join('');
+        } catch {
+          el.availableVouchersWrap.classList.add('hidden');
+        }
+      }
+
+      async function applyVoucherCode(codeOverride) {
+        const code = String(codeOverride ?? el.fieldVoucherCode.value).trim().toUpperCase();
+        const tarifId = el.fieldTarif.value;
+        const qty = Math.min(36, Math.max(1, parseInt(el.fieldQty.value || '1', 10) || 1));
+        if (!code) {
+          el.voucherFeedback.textContent = 'Masukkan kode voucher terlebih dahulu.';
+          el.voucherFeedback.style.color = '#fca5a5';
+          return;
+        }
+        el.fieldVoucherCode.value = code;
+        el.btnApplyVoucher.disabled = true;
+        try {
+          const res = await fetch('/api/vouchers/validate', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              code,
+              tarif_id: tarifId,
+              qty,
+              invoice_type: getCurrentCheckoutInvoiceType(),
+            }),
+          });
+          const body = await res.json();
+          if (!res.ok || !body.success) {
+            state.appliedVoucher = null;
+            el.fieldVoucherCode.disabled = false;
+            el.btnApplyVoucher.classList.remove('hidden');
+            el.btnRemoveVoucher.classList.add('hidden');
+            el.voucherFeedback.textContent = body.message || 'Voucher tidak dapat digunakan.';
+            el.voucherFeedback.style.color = '#fca5a5';
+            updateCheckoutSummary();
+            return;
+          }
+          state.appliedVoucher = body.data;
+          el.fieldVoucherCode.disabled = true;
+          el.btnApplyVoucher.classList.add('hidden');
+          el.btnRemoveVoucher.classList.remove('hidden');
+          el.voucherFeedback.textContent = `Voucher ${body.data.voucher.code} aktif — hemat ${formatRp(body.data.pricing.discount_amount)}!`;
+          el.voucherFeedback.style.color = '#34d399';
+          updateCheckoutSummary();
+        } catch (err) {
+          el.voucherFeedback.textContent = err.message || 'Gagal memvalidasi voucher.';
+          el.voucherFeedback.style.color = '#fca5a5';
+        } finally {
+          el.btnApplyVoucher.disabled = false;
+        }
+      }
+
+      async function handleCheckoutSelectionChange() {
+        updateCheckoutSummary();
+        await loadAvailableVouchers();
+        if (state.appliedVoucher && !el.fieldUseTrial.checked) {
+          await applyVoucherCode(state.appliedVoucher.voucher.code);
+        }
       }
 
       function updateKpi() {
@@ -1302,7 +1458,9 @@
         el.phoneFieldWrap.classList.remove('hidden');
         el.fieldSubName.required = true;
         el.fieldQty.value = '1';
+        clearAppliedVoucher();
         populateTarifSelect(preselectTarifId);
+        loadAvailableVouchers();
         el.checkoutModalBackdrop.classList.remove('hidden');
         el.fieldSubName.focus();
       }
@@ -1319,7 +1477,9 @@
         el.phoneFieldWrap.classList.add('hidden');
         el.fieldSubName.required = false;
         el.fieldQty.value = '1';
+        clearAppliedVoucher();
         populateTarifSelect(sub.tarif_id);
+        loadAvailableVouchers();
         el.checkoutModalBackdrop.classList.remove('hidden');
       }
 
@@ -1342,6 +1502,11 @@
           let url = '/api/subscriptions';
           let payload = {};
 
+          const voucherCode =
+            !el.fieldUseTrial.checked && state.appliedVoucher?.voucher?.code
+              ? state.appliedVoucher.voucher.code
+              : null;
+
           if (mode === 'renew') {
             const subId = el.checkoutSubId.value;
             url = `/api/subscriptions/${encodeURIComponent(subId)}/renew`;
@@ -1349,6 +1514,7 @@
               tarif_id: tarifId,
               qty,
               replace_pending_invoice: replacePending,
+              ...(voucherCode ? { voucher_code: voucherCode } : {}),
             };
           } else {
             payload = {
@@ -1357,6 +1523,7 @@
               qty,
               notify_phone: el.fieldNotifyPhone.value.trim() || null,
               use_trial: Boolean(el.fieldUseTrial.checked),
+              ...(voucherCode ? { voucher_code: voucherCode } : {}),
             };
           }
 
@@ -1534,16 +1701,22 @@
       el.btnNewSubscription.addEventListener('click', () => openCreateModal());
       document.getElementById('btnCloseCheckoutModal').addEventListener('click', closeCheckoutModal);
       document.getElementById('btnCancelCheckout').addEventListener('click', closeCheckoutModal);
-      el.fieldTarif.addEventListener('change', updateCheckoutSummary);
-      el.fieldUseTrial.addEventListener('change', updateCheckoutSummary);
-      el.fieldQty.addEventListener('input', updateCheckoutSummary);
+      el.fieldTarif.addEventListener('change', handleCheckoutSelectionChange);
+      el.fieldUseTrial.addEventListener('change', handleCheckoutSelectionChange);
+      el.fieldQty.addEventListener('input', handleCheckoutSelectionChange);
       document.getElementById('btnQtyMinus').addEventListener('click', () => {
         el.fieldQty.value = String(Math.max(1, (parseInt(el.fieldQty.value, 10) || 1) - 1));
-        updateCheckoutSummary();
+        handleCheckoutSelectionChange();
       });
       document.getElementById('btnQtyPlus').addEventListener('click', () => {
         el.fieldQty.value = String(Math.min(36, (parseInt(el.fieldQty.value, 10) || 1) + 1));
-        updateCheckoutSummary();
+        handleCheckoutSelectionChange();
+      });
+      el.btnApplyVoucher.addEventListener('click', () => applyVoucherCode());
+      el.btnRemoveVoucher.addEventListener('click', () => clearAppliedVoucher());
+      el.availableVouchersWrap.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-pick-voucher]');
+        if (btn) applyVoucherCode(btn.dataset.pickVoucher);
       });
       el.checkoutForm.addEventListener('submit', (e) => {
         e.preventDefault();
@@ -1678,6 +1851,11 @@
           const body = await res.json();
           if (!res.ok || !body.success) return;
           const q = body.data;
+          if (typeof window.setAppLayoutSubscriptionState === 'function') {
+            window.setAppLayoutSubscriptionState(
+              Boolean(q.has_active_subscription || q.is_bypass || !q.enforcement_enabled)
+            );
+          }
           const card = document.getElementById('quotaCard');
           if (!card) return;
           card.classList.remove('hidden');

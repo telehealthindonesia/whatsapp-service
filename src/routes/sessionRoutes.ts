@@ -4,6 +4,11 @@ import { requireWriteRole } from '../services/dashboardAuth.js';
 
 const router = Router();
 
+router.get('/list', SessionController.listSessions);
+router.post('/list', requireWriteRole, SessionController.createSession);
+router.patch('/list/:sessionId', requireWriteRole, SessionController.updateSession);
+router.delete('/list/:sessionId', requireWriteRole, SessionController.deleteSession);
+
 router.get('/status', SessionController.getStatus);
 router.get('/qr', SessionController.getQrCode);
 router.post('/pairing-code', requireWriteRole, SessionController.requestPairingCode);

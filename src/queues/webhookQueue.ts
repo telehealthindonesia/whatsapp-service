@@ -2,6 +2,7 @@ import axios from 'axios';
 import crypto from 'node:crypto';
 import { Queue, Worker, type Job } from 'bullmq';
 import { redisConnection } from './redis.js';
+import { config } from '../config/env.js';
 import { logger } from '../utils/logger.js';
 import { assertSafeExternalUrl } from '../utils/urlSecurity.js';
 
@@ -71,7 +72,7 @@ export const webhookWorker = new Worker<WebhookJobData>(
   },
   {
     connection: redisConnection,
-    concurrency: 5,
+    concurrency: config.queues.webhookWorkerConcurrency,
   }
 );
 

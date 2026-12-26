@@ -13,6 +13,7 @@ import {
   verifyGoogleLogin,
 } from '../services/dashboardAuth.js';
 import { markUserOffline } from '../services/chatService.js';
+import { hasActiveSubscriptionForUser } from '../services/quotaService.js';
 
 const router = Router();
 
@@ -40,6 +41,7 @@ const updateCredentialsSchema = z.object({
 router.get('/session', async (req, res) => {
   const user = await getDashboardSession(req);
   const authenticated = user !== null;
+  const hasActiveSubscription = authenticated ? await hasActiveSubscriptionForUser(user) : false;
   res.json({
     success: true,
     authenticated,
@@ -48,6 +50,7 @@ router.get('/session', async (req, res) => {
       ? {
           username: user.username,
           user,
+          hasActiveSubscription,
         }
       : {}),
   });

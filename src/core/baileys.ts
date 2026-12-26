@@ -42,6 +42,72 @@ function sanitizeSessionDirName(userId: string): string {
   return userId.replace(/[^a-zA-Z0-9_-]/g, '_');
 }
 
+interface CachedWaVersion {
+  version: [number, number, number] | undefined;
+  source: string;
+  fetchedAt: number;
+}
+
+let cachedWaVersion: CachedWaVersion | null = null;
+let inFlightWaVersionFetch: Promise<CachedWaVersion> | null = null;
+
+async function getCachedWaVersion(): Promise<CachedWaVersion> {
+  const now = Date.now();
+  if (
+    cachedWaVersion &&
+    cachedWaVersion.version &&
+    now - cachedWaVersion.fetchedAt < config.baileys.versionCacheTtlMs
+  ) {
+    return cachedWaVersion;
+  }
+
+  if (inFlightWaVersionFetch) {
+    return inFlightWaVersionFetch;
+  }
+
+  inFlightWaVersionFetch = (async (): Promise<CachedWaVersion> => {
+    try {
+      const waWeb = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(5000) });
+      if (waWeb.isLatest && waWeb.version) {
+        const entry: CachedWaVersion = {
+          version: waWeb.version,
+          source: 'wa-web',
+          fetchedAt: Date.now(),
+        };
+        cachedWaVersion = entry;
+        logger.info({ version: entry.version, source: entry.source }, 'Cached latest WA Web version');
+        return entry;
+      }
+
+      const latest = await fetchLatestBaileysVersion({ signal: AbortSignal.timeout(5000) });
+      const entry: CachedWaVersion = {
+        version: latest.version,
+        source: 'baileys-github',
+        fetchedAt: Date.now(),
+      };
+      cachedWaVersion = entry;
+      logger.info(
+        { version: entry.version, source: entry.source, isLatest: latest.isLatest },
+        'Cached latest Baileys WA version'
+      );
+      return entry;
+    } catch (verErr: any) {
+      logger.warn(
+        { error: verErr?.message },
+        'Failed to fetch latest WA version, falling back to cached or Baileys default'
+      );
+      if (cachedWaVersion?.version) {
+        return cachedWaVersion;
+      }
+      return { version: undefined, source: 'baileys-default', fetchedAt: Date.now() };
+    } finally {
+      inFlightWaVersionFetch = null;
+    }
+  })();
+
+  return inFlightWaVersionFetch;
+}
+
 const IGNORED_MESSAGE_KEYS = new Set([
   'messageContextInfo',
   'senderKeyDistributionMessage',
@@ -96,6 +162,7 @@ class WhatsAppSessionInstance {
   public readonly userId: string;
   private readonly sessionDir: string;
   private readonly onStatusChange: (status: ConnectionState) => void;
+  private readonly resolveOwnerUserId: () => string;
 
   private sock: WASocket | null = null;
   private state: WhatsAppSessionState;
@@ -111,10 +178,16 @@ class WhatsAppSessionInstance {
   private pendingSaveCreds: Promise<void> = Promise.resolve();
   private readonly recentApiSentIds = new Map<string, number>();
 
-  constructor(userId: string, sessionDir: string, onStatusChange: (status: ConnectionState) => void) {
+  constructor(
+    userId: string,
+    sessionDir: string,
+    onStatusChange: (status: ConnectionState) => void,
+    resolveOwnerUserId?: () => string
+  ) {
     this.userId = userId;
     this.sessionDir = sessionDir;
     this.onStatusChange = onStatusChange;
+    this.resolveOwnerUserId = resolveOwnerUserId ?? (() => userId);
     this.state = {
       userId,
       status: 'disconnected',
@@ -191,20 +264,8 @@ class WhatsAppSessionInstance {
       }
 
       const { state, saveCreds } = await useMultiFileAuthState(this.sessionDir);
-      let version: [number, number, number] | undefined;
-      try {
-        const waWeb = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(5000) });
-        if (waWeb.isLatest && waWeb.version) {
-          version = waWeb.version;
-          logger.info({ userId: this.userId, version, source: 'wa-web' }, 'Initializing user WhatsApp session');
-        } else {
-          const latest = await fetchLatestBaileysVersion({ signal: AbortSignal.timeout(5000) });
-          version = latest.version;
-          logger.info({ userId: this.userId, version, source: 'baileys-github', isLatest: latest.isLatest }, 'Initializing user WhatsApp session');
-        }
-      } catch (verErr: any) {
-        logger.warn({ userId: this.userId, error: verErr?.message }, 'Failed to fetch latest WA version, using Baileys default');
-      }
+      const { version, source } = await getCachedWaVersion();
+      logger.info({ userId: this.userId, version, source }, 'Initializing user WhatsApp session');
 
       const socket = makeWASocket({
         ...(version ? { version } : {}),
@@ -433,8 +494,10 @@ class WhatsAppSessionInstance {
     }
 
     this.reconnectAttempts++;
-    const delay =
-      overrideDelayMs ?? Math.min(this.reconnectAttempts * 2000, this.maxReconnectDelay);
+    const baseDelay = Math.min(this.reconnectAttempts * 2000, this.maxReconnectDelay);
+    // Tambahkan random jitter agar tidak terjadi thundering herd saat banyak sesi putus bersamaan
+    const jitter = Math.floor(Math.random() * 2000);
+    const delay = overrideDelayMs ?? baseDelay + jitter;
     logger.info({ userId: this.userId, attempt: this.reconnectAttempts, delay }, 'Scheduling user WhatsApp reconnect...');
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = undefined;
@@ -660,13 +723,14 @@ class WhatsAppSessionInstance {
     const details = extractMessageDetails(msg.message);
     if (!details) return;
 
+    const ownerUserId = this.resolveOwnerUserId();
     logger.info(
-      { userId: this.userId, recipient, messageType: details.type, waMessageId },
+      { userId: ownerUserId, sessionKey: this.userId, recipient, messageType: details.type, waMessageId },
       'Outbound message from phone/WA Web captured'
     );
 
     void saveDeviceOutboundMessage({
-      userId: this.userId,
+      userId: ownerUserId,
       waMessageId,
       remoteJid: recipient,
       pushName: msg.pushName || null,
@@ -694,12 +758,16 @@ class WhatsAppSessionInstance {
       '';
 
     const messageType = Object.keys(messageContent)[0];
+    const ownerUserId = this.resolveOwnerUserId();
 
-    logger.info({ userId: this.userId, sender, pushName, messageType }, 'Incoming message received');
+    logger.info(
+      { userId: ownerUserId, sessionKey: this.userId, sender, pushName, messageType },
+      'Incoming message received'
+    );
 
     if (sender) {
       void saveInboundMessage({
-        userId: this.userId,
+        userId: ownerUserId,
         waMessageId: msg.key.id ?? null,
         remoteJid: sender,
         pushName,
@@ -714,7 +782,8 @@ class WhatsAppSessionInstance {
         event: 'message.received',
         timestamp: Date.now(),
         data: {
-          userId: this.userId,
+          userId: ownerUserId,
+          sessionId: this.userId,
           id: msg.key.id,
           from: sender,
           pushName,
@@ -724,7 +793,7 @@ class WhatsAppSessionInstance {
           raw: msg,
         },
       },
-      this.userId
+      ownerUserId
     );
   }
 
@@ -767,8 +836,19 @@ class WhatsAppSessionInstance {
 
 class WhatsAppSessionManager {
   private readonly sessions = new Map<string, WhatsAppSessionInstance>();
+  private readonly sessionOwners = new Map<string, string>();
   private readonly connectionListeners = new Set<ConnectionListener>();
   private readonly usersSessionsRoot = path.join(config.sessionDir, 'users');
+
+  public registerSessionOwner(sessionKey: string, ownerUserId: string): void {
+    if (sessionKey && ownerUserId) {
+      this.sessionOwners.set(sessionKey, ownerUserId);
+    }
+  }
+
+  public getSessionOwner(sessionKey: string): string {
+    return this.sessionOwners.get(sessionKey) || sessionKey;
+  }
 
   public onConnectionChange(listener: ConnectionListener): () => void {
     this.connectionListeners.add(listener);
@@ -820,9 +900,14 @@ class WhatsAppSessionManager {
     let instance = this.sessions.get(userId);
     if (!instance) {
       const sessionDir = this.getSessionDir(userId);
-      instance = new WhatsAppSessionInstance(userId, sessionDir, (status) => {
-        this.notifyListeners(userId, status);
-      });
+      instance = new WhatsAppSessionInstance(
+        userId,
+        sessionDir,
+        (status) => {
+          this.notifyListeners(userId, status);
+        },
+        () => this.getSessionOwner(userId)
+      );
       this.sessions.set(userId, instance);
     }
     return instance;
@@ -836,7 +921,7 @@ class WhatsAppSessionManager {
     this.migrateLegacyRootSession();
 
     const dirs = fs.readdirSync(this.usersSessionsRoot, { withFileTypes: true });
-    const initTasks: Promise<void>[] = [];
+    const sessionsToInit: WhatsAppSessionInstance[] = [];
 
     for (const dirent of dirs) {
       if (!dirent.isDirectory()) continue;
@@ -844,16 +929,46 @@ class WhatsAppSessionManager {
       const credsPath = path.join(this.usersSessionsRoot, userId, 'creds.json');
       if (!fs.existsSync(credsPath)) continue;
 
-      const session = this.getOrCreateSession(userId);
-      initTasks.push(session.init());
+      sessionsToInit.push(this.getOrCreateSession(userId));
     }
 
-    if (initTasks.length > 0) {
-      logger.info({ count: initTasks.length }, 'Restoring paired user WhatsApp sessions...');
-      await Promise.allSettled(initTasks);
-    } else {
+    if (sessionsToInit.length === 0) {
       logger.info('No paired user WhatsApp sessions found yet. Sessions will initialize on demand.');
+      return;
     }
+
+    // Ambil dan cache versi WA sekali saja sebelum memulai batch inisialisasi
+    await getCachedWaVersion();
+
+    const batchSize = config.baileys.initBatchSize;
+    const batchDelayMs = config.baileys.initBatchDelayMs;
+    const totalBatches = Math.ceil(sessionsToInit.length / batchSize);
+
+    logger.info(
+      { totalSessions: sessionsToInit.length, batchSize, batchDelayMs, totalBatches },
+      'Restoring paired user WhatsApp sessions in staggered batches...'
+    );
+
+    for (let i = 0; i < sessionsToInit.length; i += batchSize) {
+      const batch = sessionsToInit.slice(i, i + batchSize);
+      const batchNumber = Math.floor(i / batchSize) + 1;
+
+      logger.info(
+        { batchNumber, totalBatches, count: batch.length },
+        'Initializing WhatsApp session batch'
+      );
+
+      await Promise.allSettled(batch.map((session) => session.init()));
+
+      if (i + batchSize < sessionsToInit.length && batchDelayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, batchDelayMs));
+      }
+    }
+
+    logger.info(
+      { totalSessions: sessionsToInit.length },
+      'Finished staggered initialization of paired WhatsApp sessions.'
+    );
   }
 
   public async ensureInitialized(userId: string): Promise<WhatsAppSessionInstance> {
@@ -939,6 +1054,27 @@ class WhatsAppSessionManager {
     await session.logout();
   }
 
+  public async removeSession(sessionKey: string): Promise<void> {
+    const existing = this.sessions.get(sessionKey);
+    if (existing) {
+      try {
+        await existing.logout();
+      } catch (err) {
+        logger.warn({ err, sessionKey }, 'Error logging out session during removal');
+      }
+      this.sessions.delete(sessionKey);
+    }
+
+    const dir = this.getSessionDir(sessionKey);
+    try {
+      if (fs.existsSync(dir)) {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    } catch (err) {
+      logger.warn({ err, sessionKey, dir }, 'Failed to remove session directory');
+    }
+  }
+
   public async shutdownAll(): Promise<void> {
     const tasks: Promise<void>[] = [];
     for (const session of this.sessions.values()) {
@@ -963,6 +1099,101 @@ class WhatsAppSessionManager {
       );
     }
     return await session.sendRawMessage(jid, content, options);
+  }
+
+  public async fetchWhatsAppGroups(userId: string): Promise<
+    Array<{
+      jid: string;
+      subject: string;
+      size: number;
+      participants: Array<{ jid: string; phone: string | null; admin: string | null }>;
+    }>
+  > {
+    const session = this.sessions.get(userId);
+    const sock = session?.getSocket();
+    if (!session || !session.isReady() || !sock) {
+      throw new Error(
+        'WhatsApp milik akun Anda belum terhubung/dipairing. Silakan pairing nomor WhatsApp Anda terlebih dahulu.'
+      );
+    }
+
+    const groupsMap = await sock.groupFetchAllParticipating();
+    const groups = Object.values(groupsMap || {}).map((meta) => {
+      const participants = (meta.participants || []).map((p) => {
+        // Baileys v7 may have phoneNumber or id (@s.whatsapp.net / @lid)
+        const rawCandidate =
+          (p as { phoneNumber?: string; id?: string }).phoneNumber || p.id || '';
+        const localPart = rawCandidate.split('@')[0]?.split(':')[0] || '';
+        const digits = localPart.replace(/\D/g, '');
+        const isValidPhone =
+          rawCandidate.endsWith('@s.whatsapp.net') ||
+          Boolean((p as { phoneNumber?: string }).phoneNumber)
+            ? digits.length >= 8 && digits.length <= 16
+            : false;
+
+        return {
+          jid: p.id,
+          phone: isValidPhone ? digits : null,
+          admin: p.admin ?? null,
+        };
+      });
+
+      return {
+        jid: meta.id,
+        subject: meta.subject || 'Grup Tanpa Nama',
+        size: meta.size ?? participants.length,
+        participants,
+      };
+    });
+
+    groups.sort((a, b) => a.subject.localeCompare(b.subject));
+    return groups;
+  }
+
+  public async checkWhatsAppNumbers(
+    userId: string,
+    phones: string[]
+  ): Promise<Array<{ phone: string; exists: boolean; jid: string | null }>> {
+    const session = this.sessions.get(userId);
+    const sock = session?.getSocket();
+    if (!session || !session.isReady() || !sock) {
+      throw new Error(
+        'WhatsApp milik akun Anda belum terhubung/dipairing. Silakan pairing nomor WhatsApp Anda terlebih dahulu.'
+      );
+    }
+
+    const uniquePhones = Array.from(
+      new Set(phones.map((p) => p.replace(/\D/g, '')).filter((p) => p.length >= 8 && p.length <= 16))
+    );
+    if (uniquePhones.length === 0) return [];
+
+    const results: Array<{ phone: string; exists: boolean; jid: string | null }> = [];
+    const CHUNK_SIZE = 50;
+
+    for (let i = 0; i < uniquePhones.length; i += CHUNK_SIZE) {
+      const chunk = uniquePhones.slice(i, i + CHUNK_SIZE);
+      const jids = chunk.map((p) => `${p}@s.whatsapp.net`);
+      const checked = (await sock.onWhatsApp(...jids)) || [];
+
+      const byPhone = new Map<string, { exists: boolean; jid: string | null }>();
+      for (const item of checked) {
+        const rawPhone = String(item.jid || '').split('@')[0]?.split(':')[0]?.replace(/\D/g, '') || '';
+        if (rawPhone) {
+          byPhone.set(rawPhone, { exists: Boolean(item.exists), jid: item.jid || null });
+        }
+      }
+
+      for (const phone of chunk) {
+        const found = byPhone.get(phone);
+        results.push({
+          phone,
+          exists: found ? found.exists : false,
+          jid: found ? found.jid : null,
+        });
+      }
+    }
+
+    return results;
   }
 }
 

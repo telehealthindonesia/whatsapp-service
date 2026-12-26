@@ -403,30 +403,50 @@ export async function generateInvoicePdfBuffer(input: InvoicePdfInput): Promise<
     const sumY = itemY + itemH + 16;
     const sumX = margin + contentW - 236;
     const sumW = 236;
+    let curSumY = sumY;
 
     doc
       .fillColor('#64748B')
       .font('Helvetica')
       .fontSize(9)
-      .text('Subtotal', sumX + 10, sumY);
+      .text('Subtotal', sumX + 10, curSumY);
     doc
       .fillColor('#0F172A')
       .font('Helvetica-Bold')
       .fontSize(9)
-      .text(formatRp(invoice.subtotal), sumX, sumY, { width: sumW - 10, align: 'right' });
+      .text(formatRp(invoice.subtotal), sumX, curSumY, { width: sumW - 10, align: 'right' });
+    curSumY += 18;
+
+    if (invoice.discount_amount && invoice.discount_amount > 0) {
+      const vLabel = invoice.voucher_code ? `Diskon (${invoice.voucher_code})` : 'Diskon Voucher';
+      doc
+        .fillColor('#059669')
+        .font('Helvetica-Bold')
+        .fontSize(9)
+        .text(vLabel, sumX + 10, curSumY, { width: 135, ellipsis: true });
+      doc
+        .fillColor('#059669')
+        .font('Helvetica-Bold')
+        .fontSize(9)
+        .text(`-${formatRp(invoice.discount_amount)}`, sumX, curSumY, {
+          width: sumW - 10,
+          align: 'right',
+        });
+      curSumY += 18;
+    }
 
     doc
       .fillColor('#64748B')
       .font('Helvetica')
       .fontSize(9)
-      .text('Pajak (PPN)', sumX + 10, sumY + 18);
+      .text('Pajak (PPN)', sumX + 10, curSumY);
     doc
       .fillColor('#0F172A')
       .font('Helvetica-Bold')
       .fontSize(9)
-      .text(formatRp(invoice.tax_amount), sumX, sumY + 18, { width: sumW - 10, align: 'right' });
+      .text(formatRp(invoice.tax_amount), sumX, curSumY, { width: sumW - 10, align: 'right' });
 
-    const totalBoxY = sumY + 38;
+    const totalBoxY = curSumY + 20;
     doc
       .roundedRect(sumX, totalBoxY, sumW, 36, 7)
       .fillAndStroke('#ECFDF5', '#A7F3D0');

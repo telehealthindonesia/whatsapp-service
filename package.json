@@ -11,7 +11,8 @@
     "start": "node dist/server.js",
     "docker:dev": "docker compose up -d",
     "docker:logs": "docker compose logs -f app",
-    "seed:tarif": "tsx src/scripts/seedTarif.ts"
+    "seed:tarif": "tsx src/scripts/seedTarif.ts",
+    "seed:voucher": "tsx src/scripts/seedVoucher.ts"
   },
   "dependencies": {
     "@whiskeysockets/baileys": "^7.0.0-rc14",

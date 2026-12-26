@@ -6,6 +6,7 @@ import { messageQueue } from '../queues/messageQueue.js';
 import { webhookQueue } from '../queues/webhookQueue.js';
 import { listUsers } from '../services/userService.js';
 import { listApiKeys } from '../services/apiKeyService.js';
+import { listAllWaSessions } from '../services/waSessionService.js';
 import { getRecentMessages, isFirebaseEnabled } from '../services/firebaseDb.js';
 
 const router = Router();
@@ -16,20 +17,25 @@ router.use(requireAdminSession);
 router.get('/overview', async (_req, res) => {
   const firebaseActive = isFirebaseEnabled();
 
-  const [msgCounts, webhookCounts, dbUsers, apiKeys, recentMessages] = await Promise.all([
+  const [msgCounts, webhookCounts, dbUsers, apiKeys, recentMessages, waSessions] = await Promise.all([
     messageQueue.getJobCounts('waiting', 'active', 'completed', 'failed', 'delayed'),
     webhookQueue.getJobCounts('waiting', 'active', 'completed', 'failed', 'delayed'),
     firebaseActive ? listUsers().catch(() => []) : Promise.resolve([]),
     firebaseActive ? listApiKeys().catch(() => []) : Promise.resolve([]),
     firebaseActive ? getRecentMessages(200).catch(() => []) : Promise.resolve([]),
+    listAllWaSessions().catch(() => []),
   ]);
 
   const liveSessions = whatsAppCore.listAllSessions();
-  const sessionByUserId = new Map(liveSessions.map((s) => [s.userId, s]));
+  const sessionByKey = new Map(liveSessions.map((s) => [s.userId, s]));
+  const waSessionByKey = new Map(waSessions.map((s) => [s.session_key, s]));
+  const userById = new Map(dbUsers.map((u) => [u.id, u]));
 
-  // Gabungkan Super Admin + seluruh user dari DB + sesi lain yang aktif di disk
+  // Gabungkan Super Admin + seluruh user dari DB + seluruh sesi multi-device aktif
   const userRows: Array<{
     userId: string;
+    ownerUserId?: string;
+    sessionName?: string;
     name: string;
     email: string | null;
     role: string;
@@ -42,13 +48,15 @@ router.get('/overview', async (_req, res) => {
     hasCredentials: boolean;
   }> = [];
 
-  const seenUserIds = new Set<string>();
+  const seenSessionKeys = new Set<string>();
 
   // 1. Default Super Admin
-  const superAdminSession = sessionByUserId.get('super_admin');
-  seenUserIds.add('super_admin');
+  const superAdminSession = sessionByKey.get('super_admin');
+  seenSessionKeys.add('super_admin');
   userRows.push({
     userId: 'super_admin',
+    ownerUserId: 'super_admin',
+    sessionName: waSessionByKey.get('super_admin')?.name || 'Sesi Utama',
     name: 'Super Admin',
     email: null,
     role: 'super_admin',
@@ -61,13 +69,16 @@ router.get('/overview', async (_req, res) => {
     hasCredentials: superAdminSession?.hasCredentials || false,
   });
 
-  // 2. Semua user dinamis di DB
+  // 2. Semua user dinamis di DB (sesi default / legacy key = u.id)
   for (const u of dbUsers) {
-    seenUserIds.add(u.id);
-    const s = sessionByUserId.get(u.id);
+    seenSessionKeys.add(u.id);
+    const s = sessionByKey.get(u.id);
+    const rec = waSessionByKey.get(u.id);
     userRows.push({
       userId: u.id,
-      name: u.name,
+      ownerUserId: u.id,
+      sessionName: rec?.name || 'Sesi Utama',
+      name: rec ? `${u.name} (${rec.name})` : u.name,
       email: u.email,
       role: u.role,
       accountStatus: u.status,
@@ -80,11 +91,40 @@ router.get('/overview', async (_req, res) => {
     });
   }
 
-  // 3. Sesi lain yang mungkin ada di memory/disk tapi user-nya sudah dihapus
+  // 3. Sesi tambahan multi-sesi yang terdaftar di DB (session_key = ses_...)
+  for (const rec of waSessions) {
+    if (seenSessionKeys.has(rec.session_key)) continue;
+    seenSessionKeys.add(rec.session_key);
+    const s = sessionByKey.get(rec.session_key);
+    const owner = userById.get(rec.user_id);
+    const isSuper = rec.user_id === 'super_admin';
+    userRows.push({
+      userId: rec.session_key,
+      ownerUserId: rec.user_id,
+      sessionName: rec.name,
+      name: isSuper
+        ? `Super Admin (${rec.name})`
+        : owner
+          ? `${owner.name} (${rec.name})`
+          : `${rec.user_id} (${rec.name})`,
+      email: owner?.email || null,
+      role: isSuper ? 'super_admin' : owner?.role || 'unknown',
+      accountStatus: isSuper ? 'active' : owner?.status || 'unknown',
+      waStatus: s?.status || 'disconnected',
+      isReady: s?.isReady || false,
+      waNumber: s?.waUser?.id?.split(':')[0] || null,
+      waName: s?.waUser?.name || null,
+      lastConnectedAt: s?.lastConnectedAt || null,
+      hasCredentials: s?.hasCredentials || false,
+    });
+  }
+
+  // 4. Sesi lain yang mungkin ada di memory/disk tapi user/record-nya sudah dihapus
   for (const s of liveSessions) {
-    if (seenUserIds.has(s.userId)) continue;
+    if (seenSessionKeys.has(s.userId)) continue;
     userRows.push({
       userId: s.userId,
+      ownerUserId: whatsAppCore.getSessionOwner(s.userId),
       name: s.userId,
       email: null,
       role: 'unknown',
@@ -156,7 +196,7 @@ router.get('/overview', async (_req, res) => {
 
 const sessionUserIdSchema = z
   .string()
-  .regex(/^(super_admin|usr_[a-f0-9]{16})$/, 'Format userId sesi tidak valid.');
+  .regex(/^(super_admin|usr_[a-f0-9]{16}|ses_[a-f0-9]{16})$/, 'Format ID sesi tidak valid.');
 
 router.post('/sessions/:userId/restart', async (req, res) => {
   const userId = sessionUserIdSchema.parse(String(req.params.userId));

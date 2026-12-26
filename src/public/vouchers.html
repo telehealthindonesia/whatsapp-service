@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Manajemen Voucher - TSI WhatsApp Gateway</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/layout.css">
+  <style>
+    .hidden { display: none !important; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 960px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 560px) { .kpi-grid { grid-template-columns: 1fr; } }
+
+    .kpi-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 18px 20px;
+      backdrop-filter: blur(16px);
+    }
+    .kpi-label {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 6px;
+    }
+    .kpi-value { font-size: 26px; font-weight: 700; line-height: 1.15; }
+    .kpi-value.green { color: #34d399; }
+    .kpi-value.amber { color: #fcd34d; }
+    .kpi-value.blue { color: #60a5fa; }
+    .kpi-sub { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+
+    .toolbar-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .toolbar-filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      flex: 1;
+    }
+    .input-ctrl, .select-ctrl {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #f8fafc;
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-family: inherit;
+      font-size: 13.5px;
+      outline: none;
+    }
+    .input-ctrl:focus, .select-ctrl:focus {
+      border-color: rgba(16, 185, 129, 0.65);
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.14);
+    }
+    .search-input { min-width: 220px; flex: 1; max-width: 320px; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: all 0.16s ease;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #ffffff;
+    }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.05);
+      border-color: rgba(255, 255, 255, 0.12);
+      color: #e2e8f0;
+    }
+    .btn-ghost:hover { background: rgba(255, 255, 255, 0.1); }
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.32);
+      color: #fca5a5;
+    }
+    .btn-danger:hover { background: rgba(239, 68, 68, 0.24); }
+    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .table-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    thead th {
+      text-align: left;
+      padding: 13px 14px;
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.45px;
+      color: #94a3b8;
+      background: rgba(15, 23, 42, 0.65);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      white-space: nowrap;
+    }
+    tbody td {
+      padding: 13px 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      vertical-align: top;
+      color: #e2e8f0;
+    }
+    tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
+    tbody tr:last-child td { border-bottom: none; }
+
+    .code-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 8px;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px dashed rgba(16, 185, 129, 0.45);
+      color: #6ee7b7;
+      cursor: pointer;
+    }
+    .code-pill:hover { background: rgba(16, 185, 129, 0.22); }
+    .voucher-name { font-weight: 600; color: #f8fafc; margin-top: 5px; }
+    .voucher-desc { font-size: 12px; color: #94a3b8; margin-top: 2px; max-width: 240px; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .badge-active { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .badge-inactive { background: rgba(148, 163, 184, 0.14); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.3); }
+    .badge-scheduled { background: rgba(59, 130, 246, 0.16); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.35); }
+    .badge-expired { background: rgba(239, 68, 68, 0.15); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.3); }
+    .badge-exhausted { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .badge-public { background: rgba(139, 92, 246, 0.16); color: #c4b5fd; border: 1px solid rgba(139, 92, 246, 0.3); }
+
+    .discount-main { font-weight: 700; font-size: 14.5px; color: #f8fafc; }
+    .meta-sub { font-size: 12px; color: #94a3b8; margin-top: 3px; line-height: 1.45; }
+    .actions-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+    .btn-detail {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 12px;
+      border-radius: 9px;
+      font-size: 12.5px;
+      font-weight: 600;
+      text-decoration: none;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: #6ee7b7;
+      white-space: nowrap;
+      transition: all 0.16s ease;
+    }
+    .btn-detail:hover {
+      background: rgba(16, 185, 129, 0.24);
+      color: #ecfdf5;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 46px 20px;
+      color: #94a3b8;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.76);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 1000;
+    }
+    .modal-box {
+      width: 100%;
+      max-width: 680px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: #0f172a;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .modal-box.wide { max-width: 860px; }
+    .modal-head {
+      padding: 18px 22px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      background: #0f172a;
+      z-index: 2;
+    }
+    .modal-head h2 { font-size: 17px; font-weight: 700; color: #f8fafc; margin: 0; }
+    .modal-close {
+      background: transparent;
+      border: none;
+      color: #94a3b8;
+      font-size: 22px;
+      cursor: pointer;
+      line-height: 1;
+      padding: 4px 8px;
+    }
+    .modal-close:hover { color: #f8fafc; }
+    .modal-body { padding: 20px 22px; }
+    .modal-foot {
+      padding: 14px 22px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      position: sticky;
+      bottom: 0;
+      background: #0f172a;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+    @media (max-width: 640px) { .form-grid { grid-template-columns: 1fr; } }
+    .form-group { display: flex; flex-direction: column; gap: 6px; }
+    .form-group.full { grid-column: 1 / -1; }
+    .form-label { font-size: 12.5px; font-weight: 600; color: #cbd5e1; }
+    .form-hint { font-size: 11.5px; color: #94a3b8; }
+    .code-row { display: flex; gap: 8px; }
+    .code-row .input-ctrl { flex: 1; font-family: 'JetBrains Mono', monospace; text-transform: uppercase; }
+    .checkbox-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 16px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .check-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      color: #e2e8f0;
+      cursor: pointer;
+    }
+    .lock-banner {
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fde68a;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      margin-bottom: 14px;
+    }
+
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-size: 13.5px;
+      font-weight: 500;
+      z-index: 2000;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+      max-width: 380px;
+    }
+    .toast.success { background: #065f46; border: 1px solid #34d399; color: #ecfdf5; }
+    .toast.error { background: #7f1d1d; border: 1px solid #f87171; color: #fef2f2; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="app-sidebar" id="appSidebar"></aside>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="app-main">
+      <header class="app-topbar" id="appTopbar"></header>
+
+      <main class="app-content">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Voucher Aktif</div>
+            <div class="kpi-value green" id="kpiActive">0</div>
+            <div class="kpi-sub" id="kpiTotal">dari 0 total voucher</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Total Klaim Lunas</div>
+            <div class="kpi-value blue" id="kpiRedeemed">0</div>
+            <div class="kpi-sub">Invoice dibayar pakai voucher</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Sedang Direservasi</div>
+            <div class="kpi-value amber" id="kpiReserved">0</div>
+            <div class="kpi-sub">Menunggu pembayaran invoice</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Total Diskon Terserap</div>
+            <div class="kpi-value" id="kpiDiscount">Rp0</div>
+            <div class="kpi-sub">Akumulasi potongan lunas</div>
+          </div>
+        </div>
+
+        <div class="toolbar-card">
+          <div class="toolbar-filters">
+            <input type="text" id="filterSearch" class="input-ctrl search-input" placeholder="Cari kode atau nama voucher...">
+            <select id="filterStatus" class="select-ctrl">
+              <option value="">Semua Status</option>
+              <option value="active">Aktif</option>
+              <option value="scheduled">Terjadwal</option>
+              <option value="inactive">Nonaktif</option>
+              <option value="expired">Kadaluarsa</option>
+              <option value="exhausted">Kuota Habis</option>
+            </select>
+            <select id="filterType" class="select-ctrl">
+              <option value="">Semua Tipe</option>
+              <option value="fixed">Nominal (Rp)</option>
+              <option value="percentage">Persentase (%)</option>
+            </select>
+          </div>
+          <button type="button" class="btn btn-primary" id="btnCreateVoucher">+ Buat Voucher Baru</button>
+        </div>
+
+        <div class="table-card">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Kode &amp; Nama</th>
+                  <th>Diskon</th>
+                  <th>Syarat &amp; Cakupan</th>
+                  <th>Kuota</th>
+                  <th>Masa Berlaku</th>
+                  <th>Status</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="voucherTableBody">
+                <tr><td colspan="7" class="empty-state">Memuat data voucher...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal Buat / Edit Voucher -->
+  <div class="modal-backdrop hidden" id="voucherModal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2 id="voucherModalTitle">Buat Voucher Baru</h2>
+        <button type="button" class="modal-close" id="btnCloseVoucherModal">&times;</button>
+      </div>
+      <form id="voucherForm">
+        <div class="modal-body">
+          <div class="lock-banner hidden" id="editLockBanner">
+            Voucher ini sudah memiliki riwayat penggunaan. Kode, tipe diskon, dan nilai diskon dikunci demi integritas audit keuangan. Anda masih dapat mengubah kuota, masa berlaku, syarat, atau status aktif.
+          </div>
+
+          <input type="hidden" id="fId">
+          <div class="form-grid">
+            <div class="form-group">
+              <label class="form-label" for="fCode">Kode Voucher *</label>
+              <div class="code-row">
+                <input type="text" id="fCode" class="input-ctrl" placeholder="Contoh: HEMAT50" maxlength="32" required>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnGenCode">Acak</button>
+              </div>
+              <span class="form-hint">Huruf besar, angka, "-" atau "_" (3–32 karakter).</span>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="fName">Nama Promo / Kampanye *</label>
+              <input type="text" id="fName" class="input-ctrl" placeholder="Promo Akhir Tahun 50%" maxlength="120" required>
+            </div>
+
+            <div class="form-group full">
+              <label class="form-label" for="fDescription">Deskripsi (Opsional)</label>
+              <input type="text" id="fDescription" class="input-ctrl" placeholder="Syarat &amp; ketentuan singkat untuk tampil ke user" maxlength="500">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="fDiscountType">Tipe Diskon *</label>
+              <select id="fDiscountType" class="select-ctrl" required>
+                <option value="fixed">Nominal (Rp)</option>
+                <option value="percentage">Persentase (%)</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="fDiscountValue" id="lblDiscountValue">Nilai Diskon (Rp) *</label>
+              <input type="number" id="fDiscountValue" class="input-ctrl" min="1" step="any" placeholder="25000" required>
+            </div>
+
+            <div class="form-group hidden" id="groupMaxDiscount">
+              <label class="form-label" for="fMaxDiscount">Maksimal Potongan (Rp)</label>
+              <input type="number" id="fMaxDiscount" class="input-ctrl" min="1" step="1" placeholder="Contoh: 50000 (kosong = tanpa batas)">
+              <span class="form-hint">Sangat disarankan untuk voucher persentase agar margin tetap terjaga.</span>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="fMinTx">Minimal Transaksi / Subtotal (Rp)</label>
+              <input type="number" id="fMinTx" class="input-ctrl" min="0" step="1" value="0">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="fMaxTotalUses">Kuota Global (Kosong = Unlimited)</label>
+              <input type="number" id="fMaxTotalUses" class="input-ctrl" min="1" step="1" placeholder="Contoh: 100">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="fMaxPerUser">Maksimal Pakai per Akun *</label>
+              <input type="number" id="fMaxPerUser" class="input-ctrl" min="1" max="1000" step="1" value="1" required>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="fValidFrom">Mulai Berlaku *</label>
+              <input type="datetime-local" id="fValidFrom" class="input-ctrl" required>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="fValidUntil">Berakhir Pada (Kosong = Tanpa Batas)</label>
+              <input type="datetime-local" id="fValidUntil" class="input-ctrl">
+            </div>
+
+            <div class="form-group full">
+              <label class="form-label">Berlaku untuk Jenis Tagihan *</label>
+              <div class="checkbox-grid">
+                <label class="check-item"><input type="checkbox" id="chkTypeInitial" value="initial" checked> Langganan Baru (Initial)</label>
+                <label class="check-item"><input type="checkbox" id="chkTypeRenewal" value="renewal" checked> Perpanjangan (Renewal)</label>
+              </div>
+            </div>
+
+            <div class="form-group full">
+              <label class="form-label">Batasi Paket Tarif (Kosongkan semua = Berlaku untuk semua paket IDR)</label>
+              <div class="checkbox-grid" id="tarifCheckboxes">
+                <span class="form-hint">Memuat daftar paket...</span>
+              </div>
+            </div>
+
+            <div class="form-group full">
+              <label class="form-label" for="fAllowedUsers">Khusus User ID Tertentu (Opsional, pisahkan dengan koma)</label>
+              <input type="text" id="fAllowedUsers" class="input-ctrl" placeholder="usr_xxxx, usr_yyyy (kosong = semua user)">
+            </div>
+
+            <div class="form-group full">
+              <div class="checkbox-grid">
+                <label class="check-item"><input type="checkbox" id="fIsPublic"> Tampilkan di Daftar Promo Checkout (Publik)</label>
+                <label class="check-item"><input type="checkbox" id="fIsActive" checked> Status Voucher Aktif</label>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-ghost" id="btnCancelVoucherModal">Batal</button>
+          <button type="submit" class="btn btn-primary" id="btnSaveVoucher">Simpan Voucher</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Riwayat Penggunaan -->
+  <div class="modal-backdrop hidden" id="usagesModal">
+    <div class="modal-box wide">
+      <div class="modal-head">
+        <h2 id="usagesModalTitle">Riwayat Penggunaan Voucher</h2>
+        <button type="button" class="modal-close" id="btnCloseUsagesModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Invoice</th>
+                <th>User ID</th>
+                <th>Tipe</th>
+                <th>Subtotal</th>
+                <th>Diskon</th>
+                <th>Total Bayar</th>
+                <th>Status</th>
+                <th>Waktu</th>
+              </tr>
+            </thead>
+            <tbody id="usagesTableBody">
+              <tr><td colspan="8" class="empty-state">Memuat riwayat...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" id="btnCloseUsagesFoot">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toastEl"></div>
+
+  <script src="/assets/layout.js"></script>
+  <script>
+    (function () {
+      let vouchers = [];
+      let tarifs = [];
+      let toastTimer = null;
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function formatRp(val) {
+        return 'Rp' + Math.round(Number(val || 0)).toLocaleString('id-ID');
+      }
+
+      function formatDate(iso) {
+        if (!iso) return 'Tanpa batas';
+        try {
+          return new Intl.DateTimeFormat('id-ID', {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+          }).format(new Date(iso));
+        } catch {
+          return iso;
+        }
+      }
+
+      function toLocalDateTimeInput(iso) {
+        if (!iso) return '';
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return '';
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      }
+
+      function showToast(msg, type = 'success') {
+        const el = document.getElementById('toastEl');
+        el.textContent = msg;
+        el.className = `toast ${type}`;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.add('hidden'), 3600);
+      }
+
+      async function apiFetch(url, options = {}) {
+        const res = await fetch(url, {
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+          ...options,
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(body.message || `HTTP ${res.status}`);
+        }
+        return body;
+      }
+
+      function statusBadge(status) {
+        const map = {
+          active: ['Aktif', 'badge-active'],
+          inactive: ['Nonaktif', 'badge-inactive'],
+          scheduled: ['Terjadwal', 'badge-scheduled'],
+          expired: ['Kadaluarsa', 'badge-expired'],
+          exhausted: ['Kuota Habis', 'badge-exhausted'],
+        };
+        const [label, cls] = map[status] || [status, 'badge-inactive'];
+        return `<span class="badge ${cls}">${escapeHtml(label)}</span>`;
+      }
+
+      function usageStatusBadge(status) {
+        const map = {
+          redeemed: ['Lunas (Redeemed)', 'badge-active'],
+          reserved: ['Direservasi', 'badge-scheduled'],
+          released: ['Dilepas', 'badge-inactive'],
+        };
+        const [label, cls] = map[status] || [status, 'badge-inactive'];
+        return `<span class="badge ${cls}">${escapeHtml(label)}</span>`;
+      }
+
+      async function loadTarifs() {
+        try {
+          const res = await apiFetch('/api/tarif?unit=IDR');
+          tarifs = Array.isArray(res.data) ? res.data : [];
+          renderTarifCheckboxes([]);
+        } catch {
+          tarifs = [];
+        }
+      }
+
+      function renderTarifCheckboxes(selectedIds) {
+        const container = document.getElementById('tarifCheckboxes');
+        const selectedSet = new Set(selectedIds || []);
+        if (!tarifs.length) {
+          container.innerHTML = '<span class="form-hint">Belum ada paket tarif IDR.</span>';
+          return;
+        }
+        container.innerHTML = tarifs
+          .map(
+            (t) => `
+            <label class="check-item">
+              <input type="checkbox" class="chk-tarif" value="${escapeHtml(t.id)}" ${selectedSet.has(t.id) ? 'checked' : ''}>
+              ${escapeHtml(t.name)} (${t.billed === 'yearly' ? 'Thn' : 'Bln'})
+            </label>`
+          )
+          .join('');
+      }
+
+      async function loadVouchers() {
+        const params = new URLSearchParams();
+        const search = document.getElementById('filterSearch').value.trim();
+        const status = document.getElementById('filterStatus').value;
+        const discountType = document.getElementById('filterType').value;
+        if (search) params.set('search', search);
+        if (status) params.set('status', status);
+        if (discountType) params.set('discount_type', discountType);
+
+        try {
+          const res = await apiFetch('/api/vouchers' + (params.toString() ? `?${params}` : ''));
+          vouchers = Array.isArray(res.data) ? res.data : [];
+          const sum = res.meta?.summary || {};
+          document.getElementById('kpiActive').textContent = sum.active ?? 0;
+          document.getElementById('kpiTotal').textContent = `dari ${sum.total ?? 0} total voucher`;
+          document.getElementById('kpiRedeemed').textContent = sum.total_redeemed ?? 0;
+          document.getElementById('kpiReserved').textContent = sum.total_reserved ?? 0;
+          document.getElementById('kpiDiscount').textContent = formatRp(sum.total_discount_given ?? 0);
+          renderTable();
+        } catch (err) {
+          document.getElementById('voucherTableBody').innerHTML =
+            `<tr><td colspan="7" class="empty-state">Gagal memuat voucher: ${escapeHtml(err.message)}</td></tr>`;
+        }
+      }
+
+      function renderTable() {
+        const tbody = document.getElementById('voucherTableBody');
+        if (!vouchers.length) {
+          tbody.innerHTML = '<tr><td colspan="7" class="empty-state">Belum ada voucher yang cocok dengan filter.</td></tr>';
+          return;
+        }
+
+        const tarifNameMap = new Map(tarifs.map((t) => [t.id, t.name]));
+
+        tbody.innerHTML = vouchers
+          .map((v) => {
+            const discountText =
+              v.discount_type === 'percentage'
+                ? `${v.discount_value}%`
+                : formatRp(v.discount_value);
+            const discountSub =
+              v.discount_type === 'percentage'
+                ? v.max_discount_amount
+                  ? `Maks. ${formatRp(v.max_discount_amount)}`
+                  : 'Tanpa batas maks.'
+                : 'Potongan langsung';
+
+            const scopeParts = [];
+            if (v.min_transaction_amount > 0) {
+              scopeParts.push(`Min. ${formatRp(v.min_transaction_amount)}`);
+            }
+            const typesLabel = (v.applicable_invoice_types || [])
+              .map((t) => (t === 'initial' ? 'Baru' : 'Perpanjang'))
+              .join(' & ');
+            scopeParts.push(`Tipe: ${typesLabel || '-'}`);
+            if (v.applicable_tarif_ids && v.applicable_tarif_ids.length) {
+              const names = v.applicable_tarif_ids.map((id) => tarifNameMap.get(id) || id).join(', ');
+              scopeParts.push(`Paket: ${names}`);
+            } else {
+              scopeParts.push('Semua Paket IDR');
+            }
+            if (v.allowed_user_ids && v.allowed_user_ids.length) {
+              scopeParts.push(`Khusus ${v.allowed_user_ids.length} user`);
+            }
+
+            const quotaStr =
+              v.max_total_uses !== null
+                ? `${v.redeemed_count} / ${v.max_total_uses}`
+                : `${v.redeemed_count} / ∞`;
+
+            return `
+              <tr>
+                <td>
+                  <div>
+                    <span class="code-pill" data-copy="${escapeHtml(v.code)}" title="Klik untuk salin kode">${escapeHtml(v.code)}</span>
+                    ${v.is_public ? '<span class="badge badge-public" style="margin-left:5px;">Publik</span>' : ''}
+                  </div>
+                  <div class="voucher-name">${escapeHtml(v.name)}</div>
+                  ${v.description ? `<div class="voucher-desc">${escapeHtml(v.description)}</div>` : ''}
+                </td>
+                <td>
+                  <div class="discount-main">${escapeHtml(discountText)}</div>
+                  <div class="meta-sub">${escapeHtml(discountSub)}</div>
+                </td>
+                <td>
+                  <div class="meta-sub" style="margin-top:0;">${scopeParts.map(escapeHtml).join('<br>')}</div>
+                </td>
+                <td>
+                  <div style="font-weight:600;">${escapeHtml(quotaStr)}</div>
+                  <div class="meta-sub">
+                    Reserved: ${v.reserved_count}<br>
+                    Maks ${v.max_uses_per_user}x/user
+                  </div>
+                </td>
+                <td>
+                  <div class="meta-sub" style="margin-top:0;">
+                    Mulai: ${escapeHtml(formatDate(v.valid_from))}<br>
+                    Akhir: ${escapeHtml(formatDate(v.valid_until))}
+                  </div>
+                </td>
+                <td>${statusBadge(v.computed_status)}</td>
+                <td>
+                  <div class="actions-wrap">
+                    <a class="btn-detail" href="/vouchers/${encodeURIComponent(v.id)}">Detail &rarr;</a>
+                  </div>
+                </td>
+              </tr>`;
+          })
+          .join('');
+      }
+
+      function syncDiscountTypeUI() {
+        const type = document.getElementById('fDiscountType').value;
+        const lbl = document.getElementById('lblDiscountValue');
+        const valInput = document.getElementById('fDiscountValue');
+        const maxGroup = document.getElementById('groupMaxDiscount');
+
+        if (type === 'percentage') {
+          lbl.textContent = 'Nilai Diskon (%) *';
+          valInput.placeholder = 'Contoh: 50';
+          valInput.max = '100';
+          maxGroup.classList.remove('hidden');
+        } else {
+          lbl.textContent = 'Nilai Diskon (Rp) *';
+          valInput.placeholder = 'Contoh: 25000';
+          valInput.removeAttribute('max');
+          maxGroup.classList.add('hidden');
+        }
+      }
+
+      function openCreateModal() {
+        document.getElementById('voucherModalTitle').textContent = 'Buat Voucher Baru';
+        document.getElementById('fId').value = '';
+        document.getElementById('voucherForm').reset();
+        document.getElementById('editLockBanner').classList.add('hidden');
+        document.getElementById('fCode').disabled = false;
+        document.getElementById('btnGenCode').disabled = false;
+        document.getElementById('fDiscountType').disabled = false;
+        document.getElementById('fDiscountValue').disabled = false;
+        document.getElementById('fMinTx').value = '0';
+        document.getElementById('fMaxPerUser').value = '1';
+        document.getElementById('fValidFrom').value = toLocalDateTimeInput(new Date().toISOString());
+        document.getElementById('fValidUntil').value = '';
+        document.getElementById('chkTypeInitial').checked = true;
+        document.getElementById('chkTypeRenewal').checked = true;
+        document.getElementById('fIsPublic').checked = false;
+        document.getElementById('fIsActive').checked = true;
+        renderTarifCheckboxes([]);
+        syncDiscountTypeUI();
+        document.getElementById('voucherModal').classList.remove('hidden');
+      }
+
+      function openEditModal(id) {
+        const v = vouchers.find((x) => x.id === id);
+        if (!v) return;
+
+        document.getElementById('voucherModalTitle').textContent = `Edit Voucher ${v.code}`;
+        document.getElementById('fId').value = v.id;
+        document.getElementById('fCode').value = v.code;
+        document.getElementById('fName').value = v.name;
+        document.getElementById('fDescription').value = v.description || '';
+        document.getElementById('fDiscountType').value = v.discount_type;
+        document.getElementById('fDiscountValue').value = v.discount_value;
+        document.getElementById('fMaxDiscount').value = v.max_discount_amount ?? '';
+        document.getElementById('fMinTx').value = v.min_transaction_amount ?? 0;
+        document.getElementById('fMaxTotalUses').value = v.max_total_uses ?? '';
+        document.getElementById('fMaxPerUser').value = v.max_uses_per_user ?? 1;
+        document.getElementById('fValidFrom').value = toLocalDateTimeInput(v.valid_from);
+        document.getElementById('fValidUntil').value = toLocalDateTimeInput(v.valid_until);
+        document.getElementById('chkTypeInitial').checked = (v.applicable_invoice_types || []).includes('initial');
+        document.getElementById('chkTypeRenewal').checked = (v.applicable_invoice_types || []).includes('renewal');
+        document.getElementById('fAllowedUsers').value = (v.allowed_user_ids || []).join(', ');
+        document.getElementById('fIsPublic').checked = Boolean(v.is_public);
+        document.getElementById('fIsActive').checked = Boolean(v.is_active);
+        renderTarifCheckboxes(v.applicable_tarif_ids || []);
+        syncDiscountTypeUI();
+
+        const locked = Boolean(v.has_usages);
+        document.getElementById('editLockBanner').classList.toggle('hidden', !locked);
+        document.getElementById('fCode').disabled = locked;
+        document.getElementById('btnGenCode').disabled = locked;
+        document.getElementById('fDiscountType').disabled = locked;
+        document.getElementById('fDiscountValue').disabled = locked;
+
+        document.getElementById('voucherModal').classList.remove('hidden');
+      }
+
+      async function openUsagesModal(id) {
+        const v = vouchers.find((x) => x.id === id);
+        document.getElementById('usagesModalTitle').textContent = v
+          ? `Riwayat Penggunaan — ${v.code}`
+          : 'Riwayat Penggunaan Voucher';
+        const tbody = document.getElementById('usagesTableBody');
+        tbody.innerHTML = '<tr><td colspan="8" class="empty-state">Memuat riwayat...</td></tr>';
+        document.getElementById('usagesModal').classList.remove('hidden');
+
+        try {
+          const res = await apiFetch(`/api/vouchers/${encodeURIComponent(id)}/usages`);
+          const items = Array.isArray(res.data) ? res.data : [];
+          if (!items.length) {
+            tbody.innerHTML = '<tr><td colspan="8" class="empty-state">Belum ada penggunaan voucher ini.</td></tr>';
+            return;
+          }
+          tbody.innerHTML = items
+            .map(
+              (u) => `
+              <tr>
+                <td><a href="/invoices/${encodeURIComponent(u.invoice_id)}" style="color:#34d399;text-decoration:none;font-family:'JetBrains Mono',monospace;font-size:12.5px;">${escapeHtml(u.invoice_number)}</a></td>
+                <td style="font-family:'JetBrains Mono',monospace;font-size:12px;">${escapeHtml(u.user_id)}</td>
+                <td>${u.invoice_type === 'renewal' ? 'Perpanjangan' : 'Baru'}</td>
+                <td>${escapeHtml(formatRp(u.subtotal_amount))}</td>
+                <td style="color:#34d399;font-weight:600;">-${escapeHtml(formatRp(u.discount_amount))}</td>
+                <td style="font-weight:600;">${escapeHtml(formatRp(u.final_amount))}</td>
+                <td>
+                  ${usageStatusBadge(u.status)}
+                  ${u.release_reason ? `<div class="meta-sub">${escapeHtml(u.release_reason)}</div>` : ''}
+                </td>
+                <td class="meta-sub" style="margin-top:0;">${escapeHtml(formatDate(u.redeemed_at || u.released_at || u.reserved_at))}</td>
+              </tr>`
+            )
+            .join('');
+        } catch (err) {
+          tbody.innerHTML = `<tr><td colspan="8" class="empty-state">Gagal memuat riwayat: ${escapeHtml(err.message)}</td></tr>`;
+        }
+      }
+
+      document.getElementById('fDiscountType').addEventListener('change', syncDiscountTypeUI);
+      document.getElementById('btnCreateVoucher').addEventListener('click', openCreateModal);
+      document.getElementById('btnCloseVoucherModal').addEventListener('click', () => {
+        document.getElementById('voucherModal').classList.add('hidden');
+      });
+      document.getElementById('btnCancelVoucherModal').addEventListener('click', () => {
+        document.getElementById('voucherModal').classList.add('hidden');
+      });
+      document.getElementById('btnCloseUsagesModal').addEventListener('click', () => {
+        document.getElementById('usagesModal').classList.add('hidden');
+      });
+      document.getElementById('btnCloseUsagesFoot').addEventListener('click', () => {
+        document.getElementById('usagesModal').classList.add('hidden');
+      });
+
+      document.getElementById('btnGenCode').addEventListener('click', async () => {
+        try {
+          const res = await apiFetch('/api/vouchers/generate-code');
+          if (res.data?.code) {
+            document.getElementById('fCode').value = res.data.code;
+          }
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+
+      document.getElementById('voucherForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('fId').value.trim();
+        const invoiceTypes = [];
+        if (document.getElementById('chkTypeInitial').checked) invoiceTypes.push('initial');
+        if (document.getElementById('chkTypeRenewal').checked) invoiceTypes.push('renewal');
+        if (!invoiceTypes.length) {
+          showToast('Pilih minimal satu jenis tagihan.', 'error');
+          return;
+        }
+
+        const selectedTarifs = Array.from(document.querySelectorAll('.chk-tarif:checked')).map((el) => el.value);
+        const allowedUsersRaw = document.getElementById('fAllowedUsers').value.trim();
+        const allowedUsers = allowedUsersRaw
+          ? allowedUsersRaw.split(',').map((s) => s.trim()).filter(Boolean)
+          : null;
+
+        const discountType = document.getElementById('fDiscountType').value;
+        const maxDiscRaw = document.getElementById('fMaxDiscount').value.trim();
+        const maxTotalRaw = document.getElementById('fMaxTotalUses').value.trim();
+        const validFromRaw = document.getElementById('fValidFrom').value;
+        const validUntilRaw = document.getElementById('fValidUntil').value;
+
+        const payload = {
+          name: document.getElementById('fName').value.trim(),
+          description: document.getElementById('fDescription').value.trim() || null,
+          max_discount_amount: discountType === 'percentage' && maxDiscRaw ? Number(maxDiscRaw) : null,
+          min_transaction_amount: Number(document.getElementById('fMinTx').value || 0),
+          applicable_tarif_ids: selectedTarifs.length ? selectedTarifs : null,
+          applicable_invoice_types: invoiceTypes,
+          allowed_user_ids: allowedUsers,
+          max_total_uses: maxTotalRaw ? Number(maxTotalRaw) : null,
+          max_uses_per_user: Number(document.getElementById('fMaxPerUser').value || 1),
+          valid_from: validFromRaw ? new Date(validFromRaw).toISOString() : new Date().toISOString(),
+          valid_until: validUntilRaw ? new Date(validUntilRaw).toISOString() : null,
+          is_public: document.getElementById('fIsPublic').checked,
+          is_active: document.getElementById('fIsActive').checked,
+        };
+
+        if (!document.getElementById('fCode').disabled) {
+          payload.code = document.getElementById('fCode').value.trim().toUpperCase();
+        }
+        if (!document.getElementById('fDiscountType').disabled) {
+          payload.discount_type = discountType;
+          payload.discount_value = Number(document.getElementById('fDiscountValue').value);
+        }
+
+        const btn = document.getElementById('btnSaveVoucher');
+        btn.disabled = true;
+        try {
+          if (id) {
+            const res = await apiFetch(`/api/vouchers/${encodeURIComponent(id)}`, {
+              method: 'PATCH',
+              body: JSON.stringify(payload),
+            });
+            showToast(res.message || 'Voucher diperbarui.');
+          } else {
+            const res = await apiFetch('/api/vouchers', {
+              method: 'POST',
+              body: JSON.stringify(payload),
+            });
+            showToast(res.message || 'Voucher dibuat.');
+          }
+          document.getElementById('voucherModal').classList.add('hidden');
+          await loadVouchers();
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      document.getElementById('voucherTableBody').addEventListener('click', async (e) => {
+        const copyEl = e.target.closest('[data-copy]');
+        if (copyEl) {
+          const code = copyEl.getAttribute('data-copy');
+          try {
+            await navigator.clipboard.writeText(code);
+            showToast(`Kode "${code}" disalin.`);
+          } catch {}
+          return;
+        }
+
+        const toggleBtn = e.target.closest('[data-toggle]');
+        if (toggleBtn) {
+          const id = toggleBtn.getAttribute('data-toggle');
+          const currentlyActive = toggleBtn.getAttribute('data-active') === '1';
+          try {
+            await apiFetch(`/api/vouchers/${encodeURIComponent(id)}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ is_active: !currentlyActive }),
+            });
+            showToast(currentlyActive ? 'Voucher dinonaktifkan.' : 'Voucher diaktifkan.');
+            await loadVouchers();
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+          return;
+        }
+
+        const editBtn = e.target.closest('[data-edit]');
+        if (editBtn) {
+          openEditModal(editBtn.getAttribute('data-edit'));
+          return;
+        }
+
+        const usagesBtn = e.target.closest('[data-usages]');
+        if (usagesBtn) {
+          openUsagesModal(usagesBtn.getAttribute('data-usages'));
+          return;
+        }
+
+        const delBtn = e.target.closest('[data-delete]');
+        if (delBtn) {
+          const id = delBtn.getAttribute('data-delete');
+          if (!confirm('Yakin ingin menghapus voucher ini secara permanen?')) return;
+          try {
+            await apiFetch(`/api/vouchers/${encodeURIComponent(id)}`, { method: 'DELETE' });
+            showToast('Voucher berhasil dihapus.');
+            await loadVouchers();
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        }
+      });
+
+      let searchTimer = null;
+      document.getElementById('filterSearch').addEventListener('input', () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(loadVouchers, 280);
+      });
+      document.getElementById('filterStatus').addEventListener('change', loadVouchers);
+      document.getElementById('filterType').addEventListener('change', loadVouchers);
+
+      (async () => {
+        await window.initAppLayout({
+          title: 'Manajemen Voucher',
+          subtitle: 'Kelola kode diskon nominal & persentase untuk tagihan langganan',
+        });
+        await Promise.all([loadTarifs(), loadVouchers()]);
+      })();
+    })();
+  </script>
+</body>
+</html>

@@ -573,6 +573,17 @@
           </div>
         </div>
 
+        <div class="field">
+          <label for="fieldVoucherCode">Kode Voucher Diskon (Opsional)</label>
+          <div style="display:flex;gap:8px;">
+            <input type="text" id="fieldVoucherCode" maxlength="32" placeholder="Masukkan kode promo (misal: HEMAT50)" style="flex:1;text-transform:uppercase;font-family:'JetBrains Mono',monospace;">
+            <button type="button" id="btnApplyVoucher" class="sm primary">Terapkan</button>
+            <button type="button" id="btnRemoveVoucher" class="sm hidden">Lepas</button>
+          </div>
+          <div id="voucherFeedback" class="muted" style="margin-top:5px;font-size:12px;"></div>
+          <div id="availableVouchersWrap" class="hidden" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;"></div>
+        </div>
+
         <div class="summary-box">
           <div class="summary-row">
             <span class="muted">Paket dipilih</span>
@@ -589,6 +600,10 @@
           <div class="summary-row">
             <span class="muted">Estimasi berlaku s/d</span>
             <span id="sumEstEnd">-</span>
+          </div>
+          <div class="summary-row hidden" id="sumDiscountRow" style="color:#34d399;">
+            <span id="sumDiscountLabel">Diskon Voucher</span>
+            <strong id="sumDiscountAmount">-Rp0</strong>
           </div>
           <div class="summary-row total">
             <span>Total Tagihan</span>
@@ -955,10 +970,132 @@
         }
         el.sumEstEnd.textContent = formatDate(addPeriodPreview(baseDate, tarif.billed, qty).toISOString());
 
-        const total = Math.round(tarif.price) * qty;
+        const subtotal = Math.round(tarif.price) * qty;
+        let discountAmount = 0;
+        const discRow = document.getElementById('sumDiscountRow');
+        const discLbl = document.getElementById('sumDiscountLabel');
+        const discAmt = document.getElementById('sumDiscountAmount');
+        if (state.appliedVoucher && state.appliedVoucher.pricing) {
+          discountAmount = Math.min(subtotal, Math.round(state.appliedVoucher.pricing.discount_amount || 0));
+          if (discLbl) discLbl.textContent = `Diskon (${state.appliedVoucher.voucher.code})`;
+          if (discAmt) discAmt.textContent = `-${formatRp(discountAmount)}`;
+          if (discRow) discRow.classList.remove('hidden');
+        } else if (discRow) {
+          discRow.classList.add('hidden');
+        }
+
+        const total = Math.max(0, subtotal - discountAmount);
         el.sumTotal.textContent = total === 0 ? 'Gratis (Rp0)' : formatRp(total);
         el.btnSubmitRenew.textContent =
-          total === 0 ? 'Aktifkan Gratis' : 'Terbitkan Invoice & Bayar';
+          total === 0
+            ? state.appliedVoucher
+              ? 'Aktifkan Gratis dengan Voucher'
+              : 'Aktifkan Gratis'
+            : 'Terbitkan Invoice & Bayar';
+      }
+
+      function clearRenewVoucher() {
+        state.appliedVoucher = null;
+        const input = document.getElementById('fieldVoucherCode');
+        const btnApply = document.getElementById('btnApplyVoucher');
+        const btnRemove = document.getElementById('btnRemoveVoucher');
+        const fb = document.getElementById('voucherFeedback');
+        if (input) { input.value = ''; input.disabled = false; }
+        if (btnApply) btnApply.classList.remove('hidden');
+        if (btnRemove) btnRemove.classList.add('hidden');
+        if (fb) { fb.textContent = ''; fb.style.color = ''; }
+        updateRenewSummary();
+      }
+
+      async function loadRenewAvailableVouchers() {
+        const wrap = document.getElementById('availableVouchersWrap');
+        const tarifId = el.fieldTarif.value;
+        const qty = Math.min(36, Math.max(1, parseInt(el.fieldQty.value || '1', 10) || 1));
+        if (!wrap || !tarifId) return;
+        const invType = state.sub && state.sub.activated_at ? 'renewal' : 'initial';
+        try {
+          const res = await fetch(
+            `/api/vouchers/available?tarif_id=${encodeURIComponent(tarifId)}&qty=${qty}&invoice_type=${invType}`,
+            { credentials: 'same-origin' }
+          );
+          const body = await res.json();
+          const items = Array.isArray(body.data) ? body.data.filter((v) => v.eligible) : [];
+          if (!items.length) {
+            wrap.classList.add('hidden');
+            wrap.innerHTML = '';
+            return;
+          }
+          wrap.classList.remove('hidden');
+          wrap.innerHTML =
+            '<span class="muted" style="font-size:11.5px;">Promo tersedia:</span>' +
+            items
+              .slice(0, 5)
+              .map((v) => {
+                const discLbl =
+                  v.discount_type === 'percentage' ? `${v.discount_value}%` : formatRp(v.discount_value);
+                return `<button type="button" class="sm" data-pick-voucher="${escapeHtml(v.code)}" style="background:rgba(16,185,129,0.14);border:1px dashed rgba(16,185,129,0.5);color:#6ee7b7;font-family:'JetBrains Mono',monospace;font-size:11.5px;padding:3px 8px;">${escapeHtml(v.code)} (-${escapeHtml(discLbl)})</button>`;
+              })
+              .join('');
+        } catch {
+          wrap.classList.add('hidden');
+        }
+      }
+
+      async function applyRenewVoucher(codeOverride) {
+        const input = document.getElementById('fieldVoucherCode');
+        const btnApply = document.getElementById('btnApplyVoucher');
+        const btnRemove = document.getElementById('btnRemoveVoucher');
+        const fb = document.getElementById('voucherFeedback');
+        const code = String(codeOverride ?? input.value).trim().toUpperCase();
+        const tarifId = el.fieldTarif.value;
+        const qty = Math.min(36, Math.max(1, parseInt(el.fieldQty.value || '1', 10) || 1));
+        const invType = state.sub && state.sub.activated_at ? 'renewal' : 'initial';
+        if (!code) {
+          fb.textContent = 'Masukkan kode voucher terlebih dahulu.';
+          fb.style.color = '#fca5a5';
+          return;
+        }
+        input.value = code;
+        btnApply.disabled = true;
+        try {
+          const res = await fetch('/api/vouchers/validate', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code, tarif_id: tarifId, qty, invoice_type: invType }),
+          });
+          const body = await res.json();
+          if (!res.ok || !body.success) {
+            state.appliedVoucher = null;
+            input.disabled = false;
+            btnApply.classList.remove('hidden');
+            btnRemove.classList.add('hidden');
+            fb.textContent = body.message || 'Voucher tidak dapat digunakan.';
+            fb.style.color = '#fca5a5';
+            updateRenewSummary();
+            return;
+          }
+          state.appliedVoucher = body.data;
+          input.disabled = true;
+          btnApply.classList.add('hidden');
+          btnRemove.classList.remove('hidden');
+          fb.textContent = `Voucher ${body.data.voucher.code} aktif — hemat ${formatRp(body.data.pricing.discount_amount)}!`;
+          fb.style.color = '#34d399';
+          updateRenewSummary();
+        } catch (err) {
+          fb.textContent = err.message || 'Gagal memvalidasi voucher.';
+          fb.style.color = '#fca5a5';
+        } finally {
+          btnApply.disabled = false;
+        }
+      }
+
+      async function handleRenewSelectionChange() {
+        updateRenewSummary();
+        await loadRenewAvailableVouchers();
+        if (state.appliedVoucher) {
+          await applyRenewVoucher(state.appliedVoucher.voucher.code);
+        }
       }
 
       function renderDetail() {
@@ -1106,6 +1243,9 @@
               tarif_id: tarifId,
               qty,
               replace_pending_invoice: replacePending,
+              ...(state.appliedVoucher?.voucher?.code
+                ? { voucher_code: state.appliedVoucher.voucher.code }
+                : {}),
             }),
           });
           const body = await res.json();
@@ -1152,7 +1292,9 @@
             state.sub.status === 'pending_payment'
               ? `Buat Invoice Baru — ${state.sub.nama_langganan}`
               : `Perpanjang Langganan — ${state.sub.nama_langganan}`;
+          clearRenewVoucher();
           populateTarifSelect(state.sub.tarif_id);
+          loadRenewAvailableVouchers();
           el.renewModalBackdrop.classList.remove('hidden');
         } else if (action === 'edit') {
           el.editSubName.value = state.sub.nama_langganan || '';
@@ -1197,15 +1339,21 @@
       const closeRenew = () => el.renewModalBackdrop.classList.add('hidden');
       document.getElementById('btnCloseRenewModal').addEventListener('click', closeRenew);
       document.getElementById('btnCancelRenew').addEventListener('click', closeRenew);
-      el.fieldTarif.addEventListener('change', updateRenewSummary);
-      el.fieldQty.addEventListener('input', updateRenewSummary);
+      el.fieldTarif.addEventListener('change', handleRenewSelectionChange);
+      el.fieldQty.addEventListener('input', handleRenewSelectionChange);
       document.getElementById('btnQtyMinus').addEventListener('click', () => {
         el.fieldQty.value = String(Math.max(1, (parseInt(el.fieldQty.value, 10) || 1) - 1));
-        updateRenewSummary();
+        handleRenewSelectionChange();
       });
       document.getElementById('btnQtyPlus').addEventListener('click', () => {
         el.fieldQty.value = String(Math.min(36, (parseInt(el.fieldQty.value, 10) || 1) + 1));
-        updateRenewSummary();
+        handleRenewSelectionChange();
+      });
+      document.getElementById('btnApplyVoucher').addEventListener('click', () => applyRenewVoucher());
+      document.getElementById('btnRemoveVoucher').addEventListener('click', () => clearRenewVoucher());
+      document.getElementById('availableVouchersWrap').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-pick-voucher]');
+        if (btn) applyRenewVoucher(btn.dataset.pickVoucher);
       });
       el.renewForm.addEventListener('submit', (e) => {
         e.preventDefault();

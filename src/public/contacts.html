@@ -4,12 +4,49 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
-  <title>Contacts - TSI WhatsApp Gateway</title>
+  <title>Contacts &amp; Grup - TSI WhatsApp Gateway</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/assets/layout.css">
   <style>
+    .tabs-bar {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+
+    .tab-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 12px;
+      border: 1px solid var(--card-border);
+      background: rgba(15, 23, 42, 0.65);
+      color: var(--text-muted);
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn:hover {
+      color: var(--text-main);
+      border-color: rgba(255, 255, 255, 0.22);
+    }
+
+    .tab-btn.active {
+      background: linear-gradient(135deg, rgba(37, 211, 102, 0.22), rgba(18, 140, 126, 0.24));
+      border-color: rgba(37, 211, 102, 0.5);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
     .card {
       background: var(--card-bg);
       border: 1px solid var(--card-border);
@@ -24,12 +61,44 @@
       align-items: center;
       flex-wrap: wrap;
       gap: 12px;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
 
     .card-header h2 { font-size: 17px; font-weight: 600; }
 
-    .field { margin-bottom: 14px; }
+    .bulk-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      border-radius: 12px;
+      background: rgba(37, 211, 102, 0.1);
+      border: 1px solid rgba(37, 211, 102, 0.35);
+    }
+
+    .bulk-bar.visible { display: flex; }
+
+    .bulk-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .field { margin-bottom: 12px; }
+
+    .field-row-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    @media (max-width: 600px) {
+      .field-row-2 { grid-template-columns: 1fr; }
+    }
 
     label {
       display: block;
@@ -38,17 +107,25 @@
       margin-bottom: 6px;
     }
 
-    input, select {
+    input[type="text"],
+    input[type="email"],
+    input[type="search"],
+    input[type="file"],
+    select,
+    textarea {
       width: 100%;
-      padding: 11px 13px;
+      padding: 10px 12px;
       border-radius: 10px;
       border: 1px solid rgba(255, 255, 255, 0.12);
       background: rgba(10, 15, 29, 0.85);
       color: var(--text-main);
-      font-size: 14px;
+      font-size: 13px;
+      font-family: inherit;
     }
 
-    input:focus, select:focus {
+    textarea { resize: vertical; }
+
+    input:focus, select:focus, textarea:focus {
       outline: none;
       border-color: var(--accent-green);
     }
@@ -58,7 +135,7 @@
       align-items: center;
       justify-content: center;
       gap: 6px;
-      padding: 10px 16px;
+      padding: 9px 14px;
       border-radius: 10px;
       border: 1px solid var(--card-border);
       background: linear-gradient(135deg, #1f2937, #111827);
@@ -77,7 +154,7 @@
 
     button:disabled { opacity: 0.45; cursor: not-allowed; }
 
-    button.primary {
+    button.primary, .btn-link.primary {
       background: linear-gradient(135deg, #25d366, #128c7e);
       border: 0;
       color: #fff;
@@ -90,21 +167,18 @@
       color: #fff;
     }
 
-    .actions-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-      margin-top: 14px;
+    button.sm, .btn-link.sm {
+      padding: 6px 10px;
+      font-size: 12px;
     }
 
-    .status-msg { font-size: 13px; min-height: 20px; margin-top: 10px; }
+    .status-msg { font-size: 13px; min-height: 20px; margin-top: 8px; }
     .status-msg.error { color: #fca5a5; }
     .status-msg.success { color: #6ee7b7; }
 
     .import-result {
       display: none;
-      margin-top: 14px;
+      margin-top: 12px;
       padding: 12px 14px;
       border-radius: 10px;
       background: rgba(10, 15, 29, 0.8);
@@ -122,7 +196,7 @@
 
     .toolbar {
       display: flex;
-      gap: 10px;
+      gap: 8px;
       align-items: center;
       flex-wrap: wrap;
     }
@@ -137,7 +211,7 @@
 
     th, td {
       text-align: left;
-      padding: 12px 10px;
+      padding: 11px 9px;
       border-bottom: 1px solid rgba(255, 255, 255, 0.07);
       vertical-align: middle;
     }
@@ -173,22 +247,133 @@
       border: 1px solid rgba(59, 130, 246, 0.35);
     }
 
+    .group-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 9px;
+      margin: 2px 4px 2px 0;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 500;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-main);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+
+    .status-pill {
+      display: inline-block;
+      padding: 1px 7px;
+      margin-top: 3px;
+      margin-right: 4px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 500;
+    }
+    .status-pill.wa-ok { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .status-pill.wa-no { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.4); }
+    .status-pill.dnd { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }
+
+    .group-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      display: inline-block;
+    }
+
+    .group-name-cell {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .group-color-badge {
+      width: 12px;
+      height: 12px;
+      border-radius: 4px;
+      flex-shrink: 0;
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.12);
+    }
+
     .row-actions {
       display: flex;
       gap: 6px;
       flex-wrap: wrap;
     }
 
-    .row-actions button {
+    .row-actions button, .row-actions .btn-link {
       padding: 6px 10px;
       font-size: 12px;
+    }
+
+    .row-cb {
+      width: 16px;
+      height: 16px;
+      accent-color: #25d366;
+      cursor: pointer;
+    }
+
+    .group-picker {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      max-height: 130px;
+      overflow-y: auto;
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(10, 15, 29, 0.65);
+    }
+
+    .group-check-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      margin: 0;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(15, 23, 42, 0.85);
+      color: var(--text-main);
+      font-size: 12px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .group-check-item input[type="checkbox"] {
+      width: 14px;
+      height: 14px;
+      accent-color: #25d366;
+      cursor: pointer;
+    }
+
+    .color-swatches {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .color-swatch {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 2px solid transparent;
+      padding: 0;
+      cursor: pointer;
+    }
+
+    .color-swatch.selected {
+      border-color: #fff;
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25);
     }
 
     .modal-backdrop {
       display: none;
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.7);
+      background: rgba(0, 0, 0, 0.72);
       align-items: center;
       justify-content: center;
       padding: 20px;
@@ -198,7 +383,7 @@
     .modal-backdrop.open { display: flex; }
 
     .modal {
-      width: min(100%, 500px);
+      width: min(100%, 560px);
       max-height: calc(100vh - 40px);
       overflow-y: auto;
       background: #131c31;
@@ -206,6 +391,8 @@
       border-radius: 16px;
       padding: 24px;
     }
+
+    .modal.modal-wide { width: min(100%, 960px); }
 
     .modal-header {
       display: flex;
@@ -218,7 +405,137 @@
 
     .modal-header h3 { margin-bottom: 0; }
     .modal h3 { margin-bottom: 16px; font-size: 17px; }
-    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+
+    .members-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 820px) {
+      .members-grid { grid-template-columns: 1fr; }
+    }
+
+    .member-panel {
+      background: rgba(10, 15, 29, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 12px;
+      padding: 16px;
+    }
+
+    .member-panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .member-panel-header h4 { font-size: 14px; font-weight: 600; margin: 0; }
+
+    .sub-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      padding-bottom: 10px;
+    }
+
+    .sub-tab-btn {
+      padding: 7px 12px;
+      font-size: 12px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.7);
+      color: var(--text-muted);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .sub-tab-btn.active {
+      background: rgba(37, 211, 102, 0.18);
+      border-color: rgba(37, 211, 102, 0.45);
+      color: #6ee7b7;
+      font-weight: 600;
+    }
+
+    .sub-panel { display: none; }
+    .sub-panel.active { display: block; }
+
+    .member-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 320px;
+      overflow-y: auto;
+      padding-right: 4px;
+      margin-top: 10px;
+    }
+
+    .member-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 11px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(15, 23, 42, 0.7);
+    }
+
+    .member-row.selectable {
+      cursor: pointer;
+      justify-content: flex-start;
+    }
+
+    .member-row.selectable:hover { border-color: rgba(255, 255, 255, 0.2); }
+
+    .member-row.selectable.selected {
+      border-color: rgba(16, 185, 129, 0.45);
+      background: rgba(16, 185, 129, 0.1);
+    }
+
+    .member-row input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: #25d366;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    .member-info { min-width: 0; flex: 1; }
+    .member-name { font-size: 13px; font-weight: 600; color: var(--text-main); word-break: break-word; }
+    .member-sub { font-size: 12px; color: var(--text-muted); display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+
+    .inline-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+      font-size: 12px;
+      color: var(--text-main);
+      cursor: pointer;
+    }
+
+    .inline-check input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      accent-color: #25d366;
+      cursor: pointer;
+    }
+
+    .select-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
   </style>
 </head>
 <body class="app-body">
@@ -230,44 +547,118 @@
       <header class="app-topbar" id="appTopbar"></header>
 
       <main class="app-content">
-    <section class="card">
-      <div class="card-header">
-        <div style="display: flex; align-items: center; gap: 10px;">
-          <h2>Daftar Contact</h2>
-          <span id="contactCount" class="count-badge">0 contact</span>
+        <!-- Tab Switcher -->
+        <div class="tabs-bar" role="tablist">
+          <button type="button" class="tab-btn active" data-tab="contacts" role="tab" aria-selected="true">
+            <span>Daftar Contact</span>
+            <span id="contactTabCount" class="count-badge">0</span>
+          </button>
+          <button type="button" class="tab-btn" data-tab="groups" role="tab" aria-selected="false">
+            <span>Grup Contact</span>
+            <span id="groupTabCount" class="count-badge">0</span>
+          </button>
         </div>
-        <div class="toolbar">
-          <select id="tagFilter" style="width: auto; min-width: 150px;">
-            <option value="">Semua Tag</option>
-          </select>
-          <input id="searchInput" type="search" placeholder="Cari nama, nomor, atau email..." style="width: 220px;">
-          <button id="openImportModalBtn" type="button">Import CSV</button>
-          <button id="exportBtn" type="button">Export CSV</button>
-          <button id="refreshBtn" type="button">Segarkan</button>
-          <button id="openCreateModalBtn" type="button" class="primary">+ Tambah Contact</button>
-        </div>
-      </div>
 
-      <div id="listMessage" class="status-msg" style="margin-top: 0; margin-bottom: 10px;"></div>
+        <!-- TAB 1: Daftar Contact -->
+        <section id="tabContacts" class="tab-panel active card">
+          <div class="card-header">
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <h2>Daftar Contact</h2>
+              <span id="contactCount" class="count-badge">0 contact</span>
+            </div>
+            <div class="toolbar">
+              <select id="groupFilter" style="width: auto; min-width: 150px;">
+                <option value="">Semua Grup</option>
+              </select>
+              <select id="tagFilter" style="width: auto; min-width: 130px;">
+                <option value="">Semua Tag</option>
+              </select>
+              <select id="statusFilter" style="width: auto; min-width: 130px;">
+                <option value="all">Semua Status</option>
+                <option value="active">Aktif Broadcast</option>
+                <option value="unsubscribed">Opt-out (DND)</option>
+              </select>
+              <input id="searchInput" type="search" placeholder="Cari nama, nomor, perusahaan, kota..." style="width: 210px;">
+              <button id="openImportModalBtn" type="button">Import CSV</button>
+              <button id="exportBtn" type="button">Export CSV</button>
+              <button id="refreshBtn" type="button">Segarkan</button>
+              <button id="openCreateModalBtn" type="button" class="primary">+ Tambah Contact</button>
+            </div>
+          </div>
 
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Nama</th>
-              <th>Nomor WhatsApp</th>
-              <th>Email</th>
-              <th>Tags / Grup</th>
-              <th>Diperbarui</th>
-              <th>Aksi</th>
-            </tr>
-          </thead>
-          <tbody id="contactsTableBody">
-            <tr><td colspan="6" class="muted">Memuat daftar contact...</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
+          <!-- Bulk Action Bar -->
+          <div id="bulkBar" class="bulk-bar">
+            <strong id="bulkSelectedCount" style="font-size: 13px;">0 contact dipilih</strong>
+            <div class="bulk-actions">
+              <select id="bulkGroupSelect" style="width: auto; min-width: 160px; padding: 6px 10px; font-size: 12px;">
+                <option value="">Pilih Grup...</option>
+              </select>
+              <button id="bulkAddToGroupBtn" type="button" class="sm primary">+ Masukkan ke Grup</button>
+              <button id="bulkRemoveFromGroupBtn" type="button" class="sm">Keluarkan dari Grup</button>
+              <button id="bulkVerifyWaBtn" type="button" class="sm">Cek Nomor WA</button>
+              <button id="bulkOptOutBtn" type="button" class="sm">Tandai Opt-out</button>
+              <button id="bulkOptInBtn" type="button" class="sm">Aktifkan</button>
+              <button id="bulkDeleteBtn" type="button" class="sm danger">Hapus Massal</button>
+            </div>
+          </div>
+
+          <div id="listMessage" class="status-msg" style="margin-top: 0; margin-bottom: 10px;"></div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width: 34px;"><input id="selectAllContactsCb" type="checkbox" class="row-cb" aria-label="Pilih semua contact"></th>
+                  <th>Nama &amp; Profil</th>
+                  <th>Nomor WhatsApp</th>
+                  <th>Email</th>
+                  <th>Grup</th>
+                  <th>Tags</th>
+                  <th>Diperbarui</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="contactsTableBody">
+                <tr><td colspan="8" class="muted">Memuat daftar contact...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- TAB 2: Grup Contact -->
+        <section id="tabGroups" class="tab-panel card">
+          <div class="card-header">
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <h2>Grup Contact</h2>
+              <span id="groupCount" class="count-badge">0 grup</span>
+            </div>
+            <div class="toolbar">
+              <input id="groupSearchInput" type="search" placeholder="Cari nama atau deskripsi grup..." style="width: 220px;">
+              <button id="openImportWaGroupBtn" type="button">Import dari Grup WA</button>
+              <button id="refreshGroupsBtn" type="button">Segarkan</button>
+              <button id="openCreateGroupBtn" type="button" class="primary">+ Buat Grup Baru</button>
+            </div>
+          </div>
+
+          <div id="groupListMessage" class="status-msg" style="margin-top: 0; margin-bottom: 10px;"></div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Nama Grup</th>
+                  <th>Deskripsi</th>
+                  <th>Jumlah Member</th>
+                  <th>Diperbarui</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="groupsTableBody">
+                <tr><td colspan="5" class="muted">Memuat daftar grup contact...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
       </main>
     </div>
   </div>
@@ -277,21 +668,49 @@
     <div class="modal">
       <h3>Tambah Contact</h3>
       <form id="createForm">
-        <div class="field">
-          <label for="name">Nama *</label>
-          <input id="name" type="text" placeholder="Contoh: Budi Santoso" maxlength="120" required>
+        <div class="field-row-2">
+          <div class="field">
+            <label for="name">Nama *</label>
+            <input id="name" type="text" placeholder="Contoh: Budi Santoso" maxlength="120" required>
+          </div>
+          <div class="field">
+            <label for="phone">Nomor WhatsApp *</label>
+            <input id="phone" type="text" placeholder="081234567890" maxlength="32" required>
+          </div>
+        </div>
+        <div class="field-row-2">
+          <div class="field">
+            <label for="email">Email (opsional)</label>
+            <input id="email" type="email" placeholder="budi@example.com" maxlength="180">
+          </div>
+          <div class="field">
+            <label for="company">Perusahaan / Instansi</label>
+            <input id="company" type="text" placeholder="PT Maju Jaya" maxlength="120">
+          </div>
+        </div>
+        <div class="field-row-2">
+          <div class="field">
+            <label for="city">Kota / Domisili</label>
+            <input id="city" type="text" placeholder="Jakarta" maxlength="80">
+          </div>
+          <div class="field">
+            <label for="tags">Tags (pisahkan dengan koma)</label>
+            <input id="tags" type="text" placeholder="vip, customer">
+          </div>
         </div>
         <div class="field">
-          <label for="phone">Nomor WhatsApp *</label>
-          <input id="phone" type="text" placeholder="Contoh: 081234567890 atau 6281234567890" maxlength="32" required>
+          <label for="notes">Catatan (opsional — bisa dipakai sebagai {{notes}})</label>
+          <textarea id="notes" rows="2" maxlength="500" placeholder="Catatan singkat..."></textarea>
         </div>
         <div class="field">
-          <label for="email">Email (opsional)</label>
-          <input id="email" type="email" placeholder="budi@example.com" maxlength="180">
+          <label>Grup Contact (opsional — bisa pilih lebih dari satu)</label>
+          <div id="createGroupPicker" class="group-picker"></div>
         </div>
         <div class="field">
-          <label for="tags">Tags / Grup (pisahkan dengan koma, opsional)</label>
-          <input id="tags" type="text" placeholder="Contoh: vip, customer, jakarta">
+          <label class="inline-check" for="createUnsubscribed">
+            <input id="createUnsubscribed" type="checkbox">
+            <span>Opt-out Broadcast / DND (otomatis dilewati saat broadcast)</span>
+          </label>
         </div>
         <div id="createMessage" class="status-msg"></div>
         <div class="modal-actions">
@@ -307,19 +726,23 @@
     <div class="modal">
       <div class="modal-header">
         <h3>Import Contact via CSV</h3>
-        <a href="/api/contacts/template" class="btn-link" style="padding: 6px 12px; font-size: 12px;">Download Template CSV</a>
+        <a href="/api/contacts/template" class="btn-link sm">Download Template CSV</a>
       </div>
       <form id="importForm">
         <div class="field">
-          <label for="csvFile">File CSV (kolom: name, phone, email) *</label>
+          <label for="csvFile">File CSV (kolom: name, phone, email, company, city, notes, tags, groups) *</label>
           <input id="csvFile" type="file" accept=".csv,text/csv" required>
         </div>
         <div class="field">
           <label for="duplicateMode">Jika nomor WhatsApp sudah ada</label>
           <select id="duplicateMode">
-            <option value="update">Perbarui nama &amp; email (update)</option>
+            <option value="update">Perbarui data &amp; gabungkan grup/tag (update)</option>
             <option value="skip">Lewati baris duplikat (skip)</option>
           </select>
+        </div>
+        <div class="field">
+          <label>Masukkan semua contact hasil import ke Grup (opsional)</label>
+          <div id="importGroupPicker" class="group-picker"></div>
         </div>
         <div id="importMessage" class="status-msg"></div>
         <div id="importResult" class="import-result"></div>
@@ -337,21 +760,49 @@
       <h3>Edit Contact</h3>
       <form id="editForm">
         <input type="hidden" id="editId">
-        <div class="field">
-          <label for="editName">Nama *</label>
-          <input id="editName" type="text" maxlength="120" required>
+        <div class="field-row-2">
+          <div class="field">
+            <label for="editName">Nama *</label>
+            <input id="editName" type="text" maxlength="120" required>
+          </div>
+          <div class="field">
+            <label for="editPhone">Nomor WhatsApp *</label>
+            <input id="editPhone" type="text" maxlength="32" required>
+          </div>
+        </div>
+        <div class="field-row-2">
+          <div class="field">
+            <label for="editEmail">Email</label>
+            <input id="editEmail" type="email" maxlength="180">
+          </div>
+          <div class="field">
+            <label for="editCompany">Perusahaan / Instansi</label>
+            <input id="editCompany" type="text" maxlength="120">
+          </div>
+        </div>
+        <div class="field-row-2">
+          <div class="field">
+            <label for="editCity">Kota / Domisili</label>
+            <input id="editCity" type="text" maxlength="80">
+          </div>
+          <div class="field">
+            <label for="editTags">Tags (pisahkan dengan koma)</label>
+            <input id="editTags" type="text" placeholder="vip, customer">
+          </div>
         </div>
         <div class="field">
-          <label for="editPhone">Nomor WhatsApp *</label>
-          <input id="editPhone" type="text" maxlength="32" required>
+          <label for="editNotes">Catatan</label>
+          <textarea id="editNotes" rows="2" maxlength="500"></textarea>
         </div>
         <div class="field">
-          <label for="editEmail">Email (kosongkan jika tidak ada)</label>
-          <input id="editEmail" type="email" maxlength="180">
+          <label>Grup Contact (bisa pilih lebih dari satu)</label>
+          <div id="editGroupPicker" class="group-picker"></div>
         </div>
         <div class="field">
-          <label for="editTags">Tags / Grup (pisahkan dengan koma)</label>
-          <input id="editTags" type="text" placeholder="vip, customer">
+          <label class="inline-check" for="editUnsubscribed">
+            <input id="editUnsubscribed" type="checkbox">
+            <span>Opt-out Broadcast / DND (otomatis dilewati saat broadcast)</span>
+          </label>
         </div>
         <div id="editMessage" class="status-msg"></div>
         <div class="modal-actions">
@@ -362,10 +813,200 @@
     </div>
   </div>
 
+  <!-- Modal Buat / Edit Grup Contact -->
+  <div id="groupFormModal" class="modal-backdrop">
+    <div class="modal">
+      <h3 id="groupFormTitle">Buat Grup Contact</h3>
+      <form id="groupForm">
+        <input type="hidden" id="groupFormId">
+        <div class="field">
+          <label for="groupName">Nama Grup *</label>
+          <input id="groupName" type="text" placeholder="Contoh: Pelanggan VIP, Tim Sales, Promo Lebaran" maxlength="80" required>
+        </div>
+        <div class="field">
+          <label for="groupDescription">Deskripsi (opsional)</label>
+          <textarea id="groupDescription" rows="3" maxlength="300" placeholder="Keterangan singkat tentang grup ini..."></textarea>
+        </div>
+        <div class="field">
+          <label>Warna Badge</label>
+          <input type="hidden" id="groupColor" value="#25d366">
+          <div id="groupColorSwatches" class="color-swatches"></div>
+        </div>
+        <div id="groupFormMessage" class="status-msg"></div>
+        <div class="modal-actions">
+          <button id="cancelGroupFormBtn" type="button">Batal</button>
+          <button id="saveGroupFormBtn" type="submit" class="primary">Simpan Grup</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Import dari Grup WhatsApp Asli -->
+  <div id="importWaGroupModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>Import Member dari Grup WhatsApp</h3>
+      <form id="importWaGroupForm">
+        <div class="field">
+          <label for="waGroupSelect">Pilih Grup WhatsApp dari HP Anda *</label>
+          <select id="waGroupSelect" required>
+            <option value="">Memuat grup WhatsApp...</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="waImportTargetGroup">Tujuan Grup Contact</label>
+          <select id="waImportTargetGroup">
+            <option value="">Buat Grup Contact Baru (otomatis)</option>
+          </select>
+        </div>
+        <div class="field" id="waNewGroupNameWrap">
+          <label for="waNewGroupName">Nama Grup Contact Baru (opsional, default nama grup WA)</label>
+          <input id="waNewGroupName" type="text" maxlength="80" placeholder="Kosongkan untuk memakai nama grup WA">
+        </div>
+        <div id="importWaGroupMessage" class="status-msg"></div>
+        <div class="modal-actions">
+          <button id="cancelImportWaGroupBtn" type="button">Tutup</button>
+          <button id="submitImportWaGroupBtn" type="submit" class="primary">Import Member Grup WA</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Kelola Member Grup -->
+  <div id="manageMembersModal" class="modal-backdrop">
+    <div class="modal modal-wide">
+      <div class="modal-header">
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <span id="manageMembersDot" class="group-color-badge"></span>
+          <h3 id="manageMembersTitle">Kelola Member Grup</h3>
+          <span id="manageMembersCount" class="count-badge">0 member</span>
+        </div>
+        <div class="toolbar">
+          <button id="verifyGroupMembersBtn" type="button" class="sm">Cek Nomor WA Member</button>
+          <button id="closeManageMembersBtn" type="button" class="sm">Tutup</button>
+        </div>
+      </div>
+
+      <div id="manageMembersMessage" class="status-msg" style="margin-top: 0; margin-bottom: 12px;"></div>
+
+      <div class="members-grid">
+        <!-- Panel Kiri: Daftar Member Saat Ini (dengan bulk remove) -->
+        <div class="member-panel">
+          <div class="member-panel-header">
+            <h4>Member Saat Ini</h4>
+            <span id="currentMembersFilteredLabel" class="muted">0 member</span>
+          </div>
+          <input id="currentMembersSearch" type="search" placeholder="Cari member di grup ini...">
+          <div class="select-bar">
+            <label class="inline-check" for="selectAllCurrentMembers">
+              <input id="selectAllCurrentMembers" type="checkbox">
+              <span>Pilih Semua</span>
+            </label>
+            <button id="bulkRemoveMembersBtn" type="button" class="danger sm" disabled>Keluarkan Terpilih (0)</button>
+          </div>
+          <div id="currentMembersList" class="member-list">
+            <div class="muted" style="padding: 16px; text-align: center;">Memuat member...</div>
+          </div>
+        </div>
+
+        <!-- Panel Kanan: Tambah Member (dari Contact / Input Contact Baru) -->
+        <div class="member-panel">
+          <div class="member-panel-header">
+            <h4>Tambah Member ke Grup</h4>
+          </div>
+
+          <div class="sub-tabs">
+            <button type="button" class="sub-tab-btn active" data-subtab="existing">Pilih dari Contact</button>
+            <button type="button" class="sub-tab-btn" data-subtab="new">Input Contact Baru</button>
+          </div>
+
+          <!-- Sub-tab A: Pilih dari Contact yang sudah ada -->
+          <div id="subtabExisting" class="sub-panel active">
+            <input id="availableContactsSearch" type="search" placeholder="Cari contact yang belum masuk grup...">
+            <div class="select-bar">
+              <label class="inline-check" for="selectAllAvailable">
+                <input id="selectAllAvailable" type="checkbox">
+                <span>Pilih Semua</span>
+              </label>
+              <span id="availableContactsCount" class="muted">0 tersedia</span>
+            </div>
+            <div id="availableContactsList" class="member-list">
+              <div class="muted" style="padding: 16px; text-align: center;">Memuat contact...</div>
+            </div>
+            <div class="modal-actions" style="margin-top: 12px;">
+              <button id="addSelectedMembersBtn" type="button" class="primary" disabled>Tambahkan ke Grup (0)</button>
+            </div>
+          </div>
+
+          <!-- Sub-tab B: Input Contact Baru langsung ditagging ke grup -->
+          <div id="subtabNew" class="sub-panel">
+            <form id="newMemberContactForm">
+              <div class="field-row-2">
+                <div class="field">
+                  <label for="newMemberName">Nama Contact *</label>
+                  <input id="newMemberName" type="text" placeholder="Contoh: Andi Wijaya" maxlength="120" required>
+                </div>
+                <div class="field">
+                  <label for="newMemberPhone">Nomor WhatsApp *</label>
+                  <input id="newMemberPhone" type="text" placeholder="081234567899" maxlength="32" required>
+                </div>
+              </div>
+              <div class="field-row-2">
+                <div class="field">
+                  <label for="newMemberEmail">Email</label>
+                  <input id="newMemberEmail" type="email" placeholder="andi@example.com" maxlength="180">
+                </div>
+                <div class="field">
+                  <label for="newMemberCompany">Perusahaan</label>
+                  <input id="newMemberCompany" type="text" placeholder="PT Contoh" maxlength="120">
+                </div>
+              </div>
+              <div class="field-row-2">
+                <div class="field">
+                  <label for="newMemberCity">Kota</label>
+                  <input id="newMemberCity" type="text" placeholder="Surabaya" maxlength="80">
+                </div>
+                <div class="field">
+                  <label for="newMemberTags">Tags (koma)</label>
+                  <input id="newMemberTags" type="text" placeholder="lead, vip">
+                </div>
+              </div>
+              <div class="field">
+                <label for="newMemberNotes">Catatan</label>
+                <input id="newMemberNotes" type="text" placeholder="Catatan opsional" maxlength="500">
+              </div>
+              <div class="field">
+                <label class="inline-check" for="newMemberAttachIfExists">
+                  <input id="newMemberAttachIfExists" type="checkbox" checked>
+                  <span>Jika nomor sudah ada di daftar contact, langsung masukkan ke grup ini</span>
+                </label>
+              </div>
+              <div id="newMemberMessage" class="status-msg"></div>
+              <div class="modal-actions" style="margin-top: 12px;">
+                <button id="saveNewMemberBtn" type="submit" class="primary">+ Simpan &amp; Tambahkan ke Grup</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="/assets/layout.js"></script>
   <script>
+    const GROUP_COLORS = [
+      '#25d366', '#3b82f6', '#8b5cf6', '#f59e0b',
+      '#ef4444', '#ec4899', '#14b8a6', '#6366f1',
+    ];
+
+    let allContactsCache = [];
     let cachedContacts = [];
+    let cachedGroups = [];
+    let activeGroupDetail = null;
+    const selectedTableContactIds = new Set();
+    const selectedAvailableContactIds = new Set();
+    const selectedCurrentMemberIds = new Set();
     let searchTimer = null;
+    let groupSearchTimer = null;
 
     function escapeHtml(str) {
       return String(str ?? '')
@@ -420,48 +1061,135 @@
       return body;
     }
 
-    async function loadSessionInfo() {
-      try {
-        const res = await apiFetch('/api/auth/session');
-        const user = res.user;
-        if (user) {
-          const isAdmin = user.role === 'super_admin' || user.role === 'admin';
-          const isSuperAdmin = user.role === 'super_admin';
-          const roleLabel = isSuperAdmin ? 'Super Admin' : user.role;
-          document.getElementById('pageSubtitle').textContent =
-            `Daftar contact milik ${user.name} (${roleLabel}) — CRUD & Import CSV`;
+    // --- Tab switching ---
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.getAttribute('data-tab');
+        document.querySelectorAll('.tab-btn').forEach((b) => {
+          const isActive = b === btn;
+          b.classList.toggle('active', isActive);
+          b.setAttribute('aria-selected', String(isActive));
+        });
+        document.getElementById('tabContacts').classList.toggle('active', target === 'contacts');
+        document.getElementById('tabGroups').classList.toggle('active', target === 'groups');
+      });
+    });
 
-          if (!isAdmin) {
-            document.getElementById('navMonitoring').style.display = 'none';
-            document.getElementById('navUsers').style.display = 'none';
-          }
-          if (!isSuperAdmin) document.getElementById('navSettings').style.display = 'none';
-        }
-      } catch {}
+    // --- Color swatches ---
+    function renderColorSwatches(selectedColor) {
+      const container = document.getElementById('groupColorSwatches');
+      document.getElementById('groupColor').value = selectedColor;
+      container.innerHTML = GROUP_COLORS.map((hex) => `
+        <button
+          type="button"
+          class="color-swatch ${hex.toLowerCase() === selectedColor.toLowerCase() ? 'selected' : ''}"
+          style="background: ${hex};"
+          data-color="${hex}"
+          title="${hex}"
+          aria-label="Warna ${hex}"
+        ></button>
+      `).join('');
     }
 
+    document.getElementById('groupColorSwatches').addEventListener('click', (e) => {
+      const swatch = e.target.closest('.color-swatch');
+      if (!swatch) return;
+      renderColorSwatches(swatch.getAttribute('data-color') || '#25d366');
+    });
+
+    // --- Group Picker inside Modals ---
+    function renderGroupPicker(containerId, selectedIds = []) {
+      const container = document.getElementById(containerId);
+      const selectedSet = new Set(selectedIds || []);
+
+      if (!cachedGroups.length) {
+        container.innerHTML = '<span class="muted">Belum ada grup contact. Buat grup di tab "Grup Contact".</span>';
+        return;
+      }
+
+      container.innerHTML = cachedGroups.map((g) => `
+        <label class="group-check-item">
+          <input type="checkbox" value="${escapeHtml(g.id)}" ${selectedSet.has(g.id) ? 'checked' : ''}>
+          <span class="group-dot" style="background: ${escapeHtml(g.color || '#25d366')};"></span>
+          <span>${escapeHtml(g.name)}</span>
+        </label>
+      `).join('');
+    }
+
+    function getSelectedGroupIds(containerId) {
+      return [...document.querySelectorAll(`#${containerId} input[type="checkbox"]:checked`)]
+        .map((cb) => cb.value);
+    }
+
+    // --- Bulk Bar ---
+    function updateBulkBarUI() {
+      const bar = document.getElementById('bulkBar');
+      const count = selectedTableContactIds.size;
+      bar.classList.toggle('visible', count > 0);
+      document.getElementById('bulkSelectedCount').textContent = `${count} contact dipilih`;
+
+      const selectAll = document.getElementById('selectAllContactsCb');
+      if (!cachedContacts.length) {
+        selectAll.checked = false;
+        selectAll.indeterminate = false;
+      } else {
+        const selectedVisible = cachedContacts.filter((c) => selectedTableContactIds.has(c.id)).length;
+        selectAll.checked = selectedVisible === cachedContacts.length;
+        selectAll.indeterminate = selectedVisible > 0 && selectedVisible < cachedContacts.length;
+      }
+    }
+
+    // --- Render Contacts Table ---
     function renderContacts(contacts) {
       const tbody = document.getElementById('contactsTableBody');
       document.getElementById('contactCount').textContent = `${contacts.length} contact`;
 
       if (!contacts.length) {
-        tbody.innerHTML = '<tr><td colspan="6" class="muted">Belum ada contact.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="muted">Belum ada contact yang cocok.</td></tr>';
+        updateBulkBarUI();
         return;
       }
 
+      const groupMap = new Map(cachedGroups.map((g) => [g.id, g]));
+
       tbody.innerHTML = contacts.map((c) => {
+        const checked = selectedTableContactIds.has(c.id);
+        const groupIds = Array.isArray(c.group_ids) ? c.group_ids : [];
+        const groupsHtml = groupIds.length > 0
+          ? groupIds
+              .map((gid) => {
+                const g = groupMap.get(gid);
+                if (!g) return '';
+                return `<span class="group-pill"><span class="group-dot" style="background: ${escapeHtml(g.color || '#25d366')};"></span>${escapeHtml(g.name)}</span>`;
+              })
+              .filter(Boolean)
+              .join('') || '<span class="muted">-</span>'
+          : '<span class="muted">-</span>';
+
         const tagsHtml = Array.isArray(c.tags) && c.tags.length > 0
           ? c.tags.map((t) => `<span class="tag-pill">${escapeHtml(t)}</span>`).join('')
           : '<span class="muted">-</span>';
 
+        const profileSub = [c.company, c.city].filter(Boolean).join(' · ');
+        const statusBadges =
+          (c.wa_verified === true ? '<span class="status-pill wa-ok">WA Aktif</span>' : '') +
+          (c.wa_verified === false ? '<span class="status-pill wa-no">WA Tidak Terdaftar</span>' : '') +
+          (c.is_unsubscribed ? '<span class="status-pill dnd">Opt-out (DND)</span>' : '');
+
         return `
           <tr>
+            <td><input type="checkbox" class="row-cb contact-row-cb" data-id="${escapeHtml(c.id)}" ${checked ? 'checked' : ''}></td>
             <td>
               <div style="font-weight: 600;">${escapeHtml(c.name)}</div>
-              <div class="mono muted">${escapeHtml(c.id)}</div>
+              ${profileSub ? `<div class="muted">${escapeHtml(profileSub)}</div>` : ''}
+              ${c.notes ? `<div class="muted" style="max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(c.notes)}">${escapeHtml(c.notes)}</div>` : ''}
             </td>
-            <td class="mono">${escapeHtml(c.phone)}</td>
+            <td>
+              <div class="mono">${escapeHtml(c.phone)}</div>
+              ${statusBadges ? `<div>${statusBadges}</div>` : ''}
+            </td>
             <td>${c.email ? escapeHtml(c.email) : '<span class="muted">-</span>'}</td>
+            <td>${groupsHtml}</td>
             <td>${tagsHtml}</td>
             <td class="muted">${formatDate(c.updated_at)}</td>
             <td>
@@ -473,6 +1201,66 @@
           </tr>
         `;
       }).join('');
+
+      updateBulkBarUI();
+    }
+
+    // --- Render Groups Table ---
+    function renderGroups(groups) {
+      const tbody = document.getElementById('groupsTableBody');
+      document.getElementById('groupCount').textContent = `${groups.length} grup`;
+
+      if (!groups.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="muted">Belum ada grup contact. Klik "+ Buat Grup Baru" atau "Import dari Grup WA".</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = groups.map((g) => `
+        <tr>
+          <td>
+            <div class="group-name-cell">
+              <span class="group-color-badge" style="background: ${escapeHtml(g.color || '#25d366')};"></span>
+              <div>
+                <div style="font-weight: 600;">${escapeHtml(g.name)}</div>
+                <div class="mono muted">${escapeHtml(g.id)}</div>
+              </div>
+            </div>
+          </td>
+          <td>${g.description ? escapeHtml(g.description) : '<span class="muted">-</span>'}</td>
+          <td><span class="count-badge">${g.member_count || 0} member</span></td>
+          <td class="muted">${formatDate(g.updated_at)}</td>
+          <td>
+            <div class="row-actions">
+              <a class="btn-link primary" href="/broadcast?groupId=${encodeURIComponent(g.id)}">Broadcast</a>
+              <button type="button" onclick="openManageMembersModal('${escapeHtml(g.id)}')">Kelola Member</button>
+              <button type="button" onclick="handleVerifyGroupWa('${escapeHtml(g.id)}')">Cek WA</button>
+              <a class="btn-link" href="/api/contact-groups/${encodeURIComponent(g.id)}/export">Export CSV</a>
+              <button type="button" onclick="openEditGroupModal('${escapeHtml(g.id)}')">Edit</button>
+              <button type="button" class="danger" onclick="handleDeleteGroup('${escapeHtml(g.id)}')">Hapus</button>
+            </div>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function populateGroupSelects() {
+      const filterSelect = document.getElementById('groupFilter');
+      const currentFilter = filterSelect.value;
+      filterSelect.innerHTML = '<option value="">Semua Grup</option>' +
+        cachedGroups
+          .map((g) => `<option value="${escapeHtml(g.id)}">${escapeHtml(g.name)} (${g.member_count || 0})</option>`)
+          .join('');
+      if (currentFilter && [...filterSelect.options].some((o) => o.value === currentFilter)) {
+        filterSelect.value = currentFilter;
+      }
+
+      const bulkSelect = document.getElementById('bulkGroupSelect');
+      const currentBulk = bulkSelect.value;
+      bulkSelect.innerHTML = '<option value="">Pilih Grup...</option>' +
+        cachedGroups.map((g) => `<option value="${escapeHtml(g.id)}">${escapeHtml(g.name)}</option>`).join('');
+      if (currentBulk && [...bulkSelect.options].some((o) => o.value === currentBulk)) {
+        bulkSelect.value = currentBulk;
+      }
     }
 
     async function loadTags() {
@@ -488,30 +1276,190 @@
       } catch {}
     }
 
+    async function loadGroups() {
+      const msg = document.getElementById('groupListMessage');
+      const search = document.getElementById('groupSearchInput').value.trim();
+      const query = search ? `?search=${encodeURIComponent(search)}` : '';
+      setMsg(msg, '');
+
+      try {
+        const [filteredRes, allGroupsRes] = search
+          ? await Promise.all([apiFetch(`/api/contact-groups${query}`), apiFetch('/api/contact-groups')])
+          : [await apiFetch('/api/contact-groups'), null];
+
+        const filteredGroups = filteredRes.data || [];
+        cachedGroups = allGroupsRes ? (allGroupsRes.data || []) : filteredGroups;
+
+        document.getElementById('groupTabCount').textContent = String(cachedGroups.length);
+        populateGroupSelects();
+        renderGroups(filteredGroups);
+      } catch (error) {
+        setMsg(msg, error.message, 'error');
+        document.getElementById('groupsTableBody').innerHTML =
+          '<tr><td colspan="5" class="muted">Gagal memuat daftar grup contact.</td></tr>';
+      }
+    }
+
     async function loadContacts() {
       const listMsg = document.getElementById('listMessage');
       const search = document.getElementById('searchInput').value.trim();
       const tag = document.getElementById('tagFilter').value;
+      const groupId = document.getElementById('groupFilter').value;
+      const status = document.getElementById('statusFilter').value;
       const params = new URLSearchParams();
       if (search) params.set('search', search);
       if (tag) params.set('tag', tag);
+      if (groupId) params.set('groupId', groupId);
+      if (status && status !== 'all') params.set('status', status);
       const query = params.toString() ? `?${params.toString()}` : '';
       setMsg(listMsg, '');
 
       try {
-        const res = await apiFetch(`/api/contacts${query}`);
-        cachedContacts = res.data || [];
+        const [filteredRes, allRes] = query
+          ? await Promise.all([apiFetch(`/api/contacts${query}`), apiFetch('/api/contacts')])
+          : [await apiFetch('/api/contacts'), null];
+
+        cachedContacts = filteredRes.data || [];
+        allContactsCache = allRes ? (allRes.data || []) : cachedContacts;
+
+        const validIds = new Set(allContactsCache.map((c) => c.id));
+        for (const id of [...selectedTableContactIds]) {
+          if (!validIds.has(id)) selectedTableContactIds.delete(id);
+        }
+
+        document.getElementById('contactTabCount').textContent = String(allContactsCache.length);
         renderContacts(cachedContacts);
       } catch (error) {
         setMsg(listMsg, error.message, 'error');
         document.getElementById('contactsTableBody').innerHTML =
-          '<tr><td colspan="6" class="muted">Gagal memuat daftar contact.</td></tr>';
+          '<tr><td colspan="8" class="muted">Gagal memuat daftar contact.</td></tr>';
       }
     }
 
+    async function refreshAllData() {
+      await loadGroups();
+      await Promise.all([loadContacts(), loadTags()]);
+    }
+
+    // --- Table Selection & Bulk Actions ---
+    document.getElementById('contactsTableBody').addEventListener('change', (e) => {
+      const cb = e.target.closest('.contact-row-cb');
+      if (!cb) return;
+      const id = cb.getAttribute('data-id');
+      if (!id) return;
+      if (cb.checked) selectedTableContactIds.add(id);
+      else selectedTableContactIds.delete(id);
+      updateBulkBarUI();
+    });
+
+    document.getElementById('selectAllContactsCb').addEventListener('change', (e) => {
+      const checked = e.target.checked;
+      for (const c of cachedContacts) {
+        if (checked) selectedTableContactIds.add(c.id);
+        else selectedTableContactIds.delete(c.id);
+      }
+      renderContacts(cachedContacts);
+    });
+
+    document.getElementById('bulkAddToGroupBtn').addEventListener('click', async () => {
+      const groupId = document.getElementById('bulkGroupSelect').value;
+      const ids = Array.from(selectedTableContactIds);
+      const msg = document.getElementById('listMessage');
+      if (!groupId) { setMsg(msg, 'Pilih grup tujuan terlebih dahulu.', 'error'); return; }
+      if (!ids.length) return;
+      try {
+        const res = await apiFetch(`/api/contact-groups/${encodeURIComponent(groupId)}/members`, {
+          method: 'POST',
+          body: JSON.stringify({ contactIds: ids }),
+        });
+        selectedTableContactIds.clear();
+        await refreshAllData();
+        setMsg(msg, res.message, 'success');
+      } catch (error) {
+        setMsg(msg, error.message, 'error');
+      }
+    });
+
+    document.getElementById('bulkRemoveFromGroupBtn').addEventListener('click', async () => {
+      const groupId = document.getElementById('bulkGroupSelect').value;
+      const ids = Array.from(selectedTableContactIds);
+      const msg = document.getElementById('listMessage');
+      if (!groupId) { setMsg(msg, 'Pilih grup terlebih dahulu.', 'error'); return; }
+      if (!ids.length) return;
+      try {
+        const res = await apiFetch(`/api/contact-groups/${encodeURIComponent(groupId)}/members/remove`, {
+          method: 'POST',
+          body: JSON.stringify({ contactIds: ids }),
+        });
+        selectedTableContactIds.clear();
+        await refreshAllData();
+        setMsg(msg, res.message, 'success');
+      } catch (error) {
+        setMsg(msg, error.message, 'error');
+      }
+    });
+
+    document.getElementById('bulkVerifyWaBtn').addEventListener('click', async () => {
+      const ids = Array.from(selectedTableContactIds);
+      const msg = document.getElementById('listMessage');
+      if (!ids.length) return;
+      setMsg(msg, `Mengecek ${ids.length} nomor WhatsApp...`);
+      try {
+        const res = await apiFetch('/api/contacts/verify-whatsapp', {
+          method: 'POST',
+          body: JSON.stringify({ contactIds: ids }),
+        });
+        selectedTableContactIds.clear();
+        await refreshAllData();
+        setMsg(msg, res.message, 'success');
+      } catch (error) {
+        setMsg(msg, error.message, 'error');
+      }
+    });
+
+    async function handleBulkUnsubscribed(isUnsubscribed) {
+      const ids = Array.from(selectedTableContactIds);
+      const msg = document.getElementById('listMessage');
+      if (!ids.length) return;
+      try {
+        const res = await apiFetch('/api/contacts/bulk-unsubscribed', {
+          method: 'POST',
+          body: JSON.stringify({ contactIds: ids, is_unsubscribed: isUnsubscribed }),
+        });
+        selectedTableContactIds.clear();
+        await refreshAllData();
+        setMsg(msg, res.message, 'success');
+      } catch (error) {
+        setMsg(msg, error.message, 'error');
+      }
+    }
+
+    document.getElementById('bulkOptOutBtn').addEventListener('click', () => handleBulkUnsubscribed(true));
+    document.getElementById('bulkOptInBtn').addEventListener('click', () => handleBulkUnsubscribed(false));
+
+    document.getElementById('bulkDeleteBtn').addEventListener('click', async () => {
+      const ids = Array.from(selectedTableContactIds);
+      const msg = document.getElementById('listMessage');
+      if (!ids.length) return;
+      if (!confirm(`Hapus permanen ${ids.length} contact yang dipilih?`)) return;
+      try {
+        const res = await apiFetch('/api/contacts/bulk-delete', {
+          method: 'POST',
+          body: JSON.stringify({ contactIds: ids }),
+        });
+        selectedTableContactIds.clear();
+        await refreshAllData();
+        setMsg(msg, res.message, 'success');
+      } catch (error) {
+        setMsg(msg, error.message, 'error');
+      }
+    });
+
+    // --- Contact Create / Import / Edit / Delete ---
     function openCreateModal() {
       document.getElementById('createForm').reset();
       setMsg(document.getElementById('createMessage'), '');
+      renderGroupPicker('createGroupPicker', []);
       document.getElementById('createModal').classList.add('open');
       document.getElementById('name').focus();
     }
@@ -523,6 +1471,7 @@
     function openImportModal() {
       document.getElementById('importForm').reset();
       setMsg(document.getElementById('importMessage'), '');
+      renderGroupPicker('importGroupPicker', []);
       const resultBox = document.getElementById('importResult');
       resultBox.classList.remove('visible');
       resultBox.innerHTML = '';
@@ -559,12 +1508,17 @@
             name: document.getElementById('name').value.trim(),
             phone: document.getElementById('phone').value.trim(),
             email: document.getElementById('email').value.trim() || null,
+            company: document.getElementById('company').value.trim() || null,
+            city: document.getElementById('city').value.trim() || null,
+            notes: document.getElementById('notes').value.trim() || null,
             tags: document.getElementById('tags').value.trim() || null,
+            groupIds: getSelectedGroupIds('createGroupPicker'),
+            is_unsubscribed: document.getElementById('createUnsubscribed').checked,
           }),
         });
         document.getElementById('createForm').reset();
         closeCreateModal();
-        await Promise.all([loadContacts(), loadTags()]);
+        await refreshAllData();
         setMsg(document.getElementById('listMessage'), 'Contact berhasil disimpan.', 'success');
       } catch (error) {
         setMsg(msg, error.message, 'error');
@@ -593,6 +1547,10 @@
         const formData = new FormData();
         formData.append('file', fileInput.files[0]);
         formData.append('mode', document.getElementById('duplicateMode').value);
+        const targetGroupIds = getSelectedGroupIds('importGroupPicker');
+        if (targetGroupIds.length > 0) {
+          formData.append('groupIds', JSON.stringify(targetGroupIds));
+        }
 
         const res = await apiFetch('/api/contacts/import', {
           method: 'POST',
@@ -608,6 +1566,9 @@
           <span style="color:#fcd34d">Dilewati: ${s.skipped}</span> |
           <span style="color:#fca5a5">Gagal: ${s.errors.length}</span></div>
         `;
+        if (Array.isArray(s.groupsCreated) && s.groupsCreated.length > 0) {
+          html += `<div style="margin-top:6px; color:#6ee7b7;">Grup baru dibuat otomatis: ${s.groupsCreated.map(escapeHtml).join(', ')}</div>`;
+        }
         if (s.errors.length > 0) {
           html += '<div class="import-errors">' +
             s.errors.map((err) => `Baris ${err.row}: ${escapeHtml(err.reason)}`).join('<br>') +
@@ -616,7 +1577,7 @@
         resultBox.innerHTML = html;
         resultBox.classList.add('visible');
         fileInput.value = '';
-        await Promise.all([loadContacts(), loadTags()]);
+        await refreshAllData();
       } catch (error) {
         setMsg(msg, error.message, 'error');
       } finally {
@@ -631,7 +1592,12 @@
       document.getElementById('editName').value = c.name;
       document.getElementById('editPhone').value = c.phone;
       document.getElementById('editEmail').value = c.email || '';
+      document.getElementById('editCompany').value = c.company || '';
+      document.getElementById('editCity').value = c.city || '';
+      document.getElementById('editNotes').value = c.notes || '';
       document.getElementById('editTags').value = Array.isArray(c.tags) ? c.tags.join(', ') : '';
+      document.getElementById('editUnsubscribed').checked = Boolean(c.is_unsubscribed);
+      renderGroupPicker('editGroupPicker', Array.isArray(c.group_ids) ? c.group_ids : []);
       setMsg(document.getElementById('editMessage'), '');
       document.getElementById('editModal').classList.add('open');
     };
@@ -642,14 +1608,6 @@
 
     document.getElementById('editModal').addEventListener('click', (e) => {
       if (e.target === e.currentTarget) {
-        document.getElementById('editModal').classList.remove('open');
-      }
-    });
-
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        closeCreateModal();
-        closeImportModal();
         document.getElementById('editModal').classList.remove('open');
       }
     });
@@ -669,11 +1627,16 @@
             name: document.getElementById('editName').value.trim(),
             phone: document.getElementById('editPhone').value.trim(),
             email: document.getElementById('editEmail').value.trim() || null,
+            company: document.getElementById('editCompany').value.trim() || null,
+            city: document.getElementById('editCity').value.trim() || null,
+            notes: document.getElementById('editNotes').value.trim() || null,
             tags: document.getElementById('editTags').value.trim(),
+            groupIds: getSelectedGroupIds('editGroupPicker'),
+            is_unsubscribed: document.getElementById('editUnsubscribed').checked,
           }),
         });
         document.getElementById('editModal').classList.remove('open');
-        await Promise.all([loadContacts(), loadTags()]);
+        await refreshAllData();
       } catch (error) {
         setMsg(editMsg, error.message, 'error');
       } finally {
@@ -690,23 +1653,603 @@
       try {
         await apiFetch(`/api/contacts/${encodeURIComponent(id)}`, { method: 'DELETE' });
         setMsg(listMsg, 'Contact berhasil dihapus.', 'success');
-        await loadContacts();
+        await refreshAllData();
       } catch (error) {
         setMsg(listMsg, error.message, 'error');
       }
     };
 
+    // --- Group Create / Edit / Delete / Verify WA ---
+    function openCreateGroupModal() {
+      document.getElementById('groupForm').reset();
+      document.getElementById('groupFormId').value = '';
+      document.getElementById('groupFormTitle').textContent = 'Buat Grup Contact Baru';
+      renderColorSwatches('#25d366');
+      setMsg(document.getElementById('groupFormMessage'), '');
+      document.getElementById('groupFormModal').classList.add('open');
+      document.getElementById('groupName').focus();
+    }
+
+    window.openEditGroupModal = function (groupId) {
+      const g = cachedGroups.find((item) => item.id === groupId);
+      if (!g) return;
+      document.getElementById('groupFormId').value = g.id;
+      document.getElementById('groupFormTitle').textContent = 'Edit Grup Contact';
+      document.getElementById('groupName').value = g.name;
+      document.getElementById('groupDescription').value = g.description || '';
+      renderColorSwatches(g.color || '#25d366');
+      setMsg(document.getElementById('groupFormMessage'), '');
+      document.getElementById('groupFormModal').classList.add('open');
+      document.getElementById('groupName').focus();
+    };
+
+    function closeGroupFormModal() {
+      document.getElementById('groupFormModal').classList.remove('open');
+    }
+
+    document.getElementById('openCreateGroupBtn').addEventListener('click', openCreateGroupModal);
+    document.getElementById('cancelGroupFormBtn').addEventListener('click', closeGroupFormModal);
+    document.getElementById('groupFormModal').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeGroupFormModal();
+    });
+
+    document.getElementById('groupForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('saveGroupFormBtn');
+      const msg = document.getElementById('groupFormMessage');
+      const id = document.getElementById('groupFormId').value;
+      const payload = {
+        name: document.getElementById('groupName').value.trim(),
+        description: document.getElementById('groupDescription').value.trim() || null,
+        color: document.getElementById('groupColor').value || '#25d366',
+      };
+
+      btn.disabled = true;
+      setMsg(msg, id ? 'Menyimpan perubahan...' : 'Membuat grup...');
+
+      try {
+        if (id) {
+          await apiFetch(`/api/contact-groups/${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify(payload),
+          });
+        } else {
+          await apiFetch('/api/contact-groups', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+          });
+        }
+        closeGroupFormModal();
+        await refreshAllData();
+        setMsg(
+          document.getElementById('groupListMessage'),
+          id ? 'Grup contact berhasil diperbarui.' : 'Grup contact berhasil dibuat.',
+          'success'
+        );
+      } catch (error) {
+        setMsg(msg, error.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    window.handleDeleteGroup = async function (groupId) {
+      const g = cachedGroups.find((item) => item.id === groupId);
+      const label = g ? `${g.name} (${g.member_count || 0} member)` : groupId;
+      if (!confirm(`Hapus grup "${label}"? Contact yang ada di dalam grup tidak akan ikut terhapus.`)) return;
+
+      const msg = document.getElementById('groupListMessage');
+      try {
+        await apiFetch(`/api/contact-groups/${encodeURIComponent(groupId)}`, { method: 'DELETE' });
+        setMsg(msg, 'Grup contact berhasil dihapus.', 'success');
+        await refreshAllData();
+      } catch (error) {
+        setMsg(msg, error.message, 'error');
+      }
+    };
+
+    window.handleVerifyGroupWa = async function (groupId) {
+      const msg = document.getElementById('groupListMessage');
+      setMsg(msg, 'Memverifikasi nomor WhatsApp seluruh member grup...');
+      try {
+        const res = await apiFetch(`/api/contact-groups/${encodeURIComponent(groupId)}/verify-whatsapp`, {
+          method: 'POST',
+        });
+        await refreshAllData();
+        setMsg(msg, res.message, 'success');
+      } catch (error) {
+        setMsg(msg, error.message, 'error');
+      }
+    };
+
+    // --- Import dari Grup WhatsApp ---
+    async function openImportWaGroupModal() {
+      const modal = document.getElementById('importWaGroupModal');
+      const select = document.getElementById('waGroupSelect');
+      const targetSelect = document.getElementById('waImportTargetGroup');
+      const msg = document.getElementById('importWaGroupMessage');
+
+      document.getElementById('importWaGroupForm').reset();
+      document.getElementById('waNewGroupNameWrap').style.display = 'block';
+      setMsg(msg, '');
+
+      targetSelect.innerHTML =
+        '<option value="">Buat Grup Contact Baru (otomatis)</option>' +
+        cachedGroups.map((g) => `<option value="${escapeHtml(g.id)}">Gabung ke: ${escapeHtml(g.name)}</option>`).join('');
+
+      select.innerHTML = '<option value="">Memuat daftar grup WhatsApp...</option>';
+      modal.classList.add('open');
+
+      try {
+        const res = await apiFetch('/api/contact-groups/whatsapp-groups');
+        const waGroups = res.data || [];
+        if (!waGroups.length) {
+          select.innerHTML = '<option value="">Tidak ada grup WhatsApp ditemukan</option>';
+          setMsg(msg, 'Tidak ditemukan grup WhatsApp pada akun Anda.', 'error');
+          return;
+        }
+        select.innerHTML =
+          '<option value="">-- Pilih Grup WhatsApp --</option>' +
+          waGroups
+            .map(
+              (g) =>
+                `<option value="${escapeHtml(g.jid)}">${escapeHtml(g.subject)} (${g.validPhoneCount}/${g.size} nomor)</option>`
+            )
+            .join('');
+      } catch (error) {
+        select.innerHTML = '<option value="">Gagal memuat grup WhatsApp</option>';
+        setMsg(msg, error.message, 'error');
+      }
+    }
+
+    function closeImportWaGroupModal() {
+      document.getElementById('importWaGroupModal').classList.remove('open');
+    }
+
+    document.getElementById('openImportWaGroupBtn').addEventListener('click', openImportWaGroupModal);
+    document.getElementById('cancelImportWaGroupBtn').addEventListener('click', closeImportWaGroupModal);
+    document.getElementById('importWaGroupModal').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeImportWaGroupModal();
+    });
+
+    document.getElementById('waImportTargetGroup').addEventListener('change', (e) => {
+      document.getElementById('waNewGroupNameWrap').style.display = e.target.value ? 'none' : 'block';
+    });
+
+    document.getElementById('importWaGroupForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('submitImportWaGroupBtn');
+      const msg = document.getElementById('importWaGroupMessage');
+      const waGroupJid = document.getElementById('waGroupSelect').value;
+      const targetGroupId = document.getElementById('waImportTargetGroup').value || null;
+      const newGroupName = document.getElementById('waNewGroupName').value.trim() || null;
+
+      if (!waGroupJid) {
+        setMsg(msg, 'Pilih grup WhatsApp terlebih dahulu.', 'error');
+        return;
+      }
+
+      btn.disabled = true;
+      setMsg(msg, 'Mengimpor peserta grup WhatsApp...');
+      try {
+        const res = await apiFetch('/api/contact-groups/import-whatsapp-group', {
+          method: 'POST',
+          body: JSON.stringify({ waGroupJid, targetGroupId, newGroupName }),
+        });
+        closeImportWaGroupModal();
+        await refreshAllData();
+        setMsg(document.getElementById('groupListMessage'), res.message, 'success');
+      } catch (error) {
+        setMsg(msg, error.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // --- Manage Group Members Modal ---
+    function switchMemberSubtab(subtab) {
+      document.querySelectorAll('.sub-tab-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.getAttribute('data-subtab') === subtab);
+      });
+      document.getElementById('subtabExisting').classList.toggle('active', subtab === 'existing');
+      document.getElementById('subtabNew').classList.toggle('active', subtab === 'new');
+    }
+
+    document.querySelectorAll('.sub-tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        switchMemberSubtab(btn.getAttribute('data-subtab'));
+      });
+    });
+
+    function getFilteredCurrentMembers() {
+      if (!activeGroupDetail) return [];
+      const members = activeGroupDetail.members || [];
+      const q = document.getElementById('currentMembersSearch').value.trim().toLowerCase();
+      if (!q) return members;
+      return members.filter((m) =>
+        `${m.name} ${m.phone} ${m.email || ''} ${m.company || ''} ${m.city || ''}`
+          .toLowerCase()
+          .includes(q)
+      );
+    }
+
+    function updateCurrentMembersSelectionUI() {
+      const filtered = getFilteredCurrentMembers();
+      const selectAll = document.getElementById('selectAllCurrentMembers');
+      const removeBtn = document.getElementById('bulkRemoveMembersBtn');
+
+      removeBtn.textContent = `Keluarkan Terpilih (${selectedCurrentMemberIds.size})`;
+      removeBtn.disabled = selectedCurrentMemberIds.size === 0;
+
+      if (!filtered.length) {
+        selectAll.checked = false;
+        selectAll.indeterminate = false;
+      } else {
+        const count = filtered.filter((m) => selectedCurrentMemberIds.has(m.id)).length;
+        selectAll.checked = count === filtered.length;
+        selectAll.indeterminate = count > 0 && count < filtered.length;
+      }
+    }
+
+    function renderCurrentMembers() {
+      const listEl = document.getElementById('currentMembersList');
+      const countEl = document.getElementById('currentMembersFilteredLabel');
+      const headerCountEl = document.getElementById('manageMembersCount');
+
+      if (!activeGroupDetail) return;
+      const members = activeGroupDetail.members || [];
+      headerCountEl.textContent = `${members.length} member`;
+
+      const filtered = getFilteredCurrentMembers();
+      countEl.textContent = `${filtered.length} / ${members.length} member`;
+
+      if (!filtered.length) {
+        listEl.innerHTML = `<div class="muted" style="padding: 20px; text-align: center;">${
+          members.length ? 'Tidak ada member yang cocok dengan pencarian.' : 'Belum ada member di grup ini.'
+        }</div>`;
+        updateCurrentMembersSelectionUI();
+        return;
+      }
+
+      listEl.innerHTML = filtered.map((m) => {
+        const checked = selectedCurrentMemberIds.has(m.id);
+        const badges =
+          (m.wa_verified === true ? '<span class="status-pill wa-ok">WA Aktif</span>' : '') +
+          (m.wa_verified === false ? '<span class="status-pill wa-no">WA Invalid</span>' : '') +
+          (m.is_unsubscribed ? '<span class="status-pill dnd">Opt-out</span>' : '');
+
+        return `
+          <div class="member-row ${checked ? 'selected' : ''}">
+            <input type="checkbox" class="current-member-cb" data-id="${escapeHtml(m.id)}" ${checked ? 'checked' : ''}>
+            <div class="member-info">
+              <div class="member-name">${escapeHtml(m.name)}</div>
+              <div class="member-sub">
+                <span class="mono">${escapeHtml(m.phone)}</span>
+                ${m.company ? `<span>${escapeHtml(m.company)}</span>` : ''}
+              </div>
+              ${badges ? `<div>${badges}</div>` : ''}
+            </div>
+            <button type="button" class="danger sm" onclick="handleRemoveMember('${escapeHtml(m.id)}')">Keluarkan</button>
+          </div>
+        `;
+      }).join('');
+
+      updateCurrentMembersSelectionUI();
+    }
+
+    function getAvailableContacts() {
+      if (!activeGroupDetail) return [];
+      const memberIdSet = new Set(activeGroupDetail.member_ids || []);
+      const q = document.getElementById('availableContactsSearch').value.trim().toLowerCase();
+      return allContactsCache.filter((c) => {
+        if (memberIdSet.has(c.id)) return false;
+        if (!q) return true;
+        return `${c.name} ${c.phone} ${c.email || ''} ${c.company || ''} ${c.city || ''}`
+          .toLowerCase()
+          .includes(q);
+      });
+    }
+
+    function updateAvailableSelectionUI() {
+      const available = getAvailableContacts();
+      const selectAllEl = document.getElementById('selectAllAvailable');
+      const addBtn = document.getElementById('addSelectedMembersBtn');
+
+      document.getElementById('availableContactsCount').textContent = `${available.length} tersedia`;
+      addBtn.textContent = `Tambahkan ke Grup (${selectedAvailableContactIds.size})`;
+      addBtn.disabled = selectedAvailableContactIds.size === 0;
+
+      if (available.length === 0) {
+        selectAllEl.checked = false;
+        selectAllEl.indeterminate = false;
+      } else {
+        const selectedVisible = available.filter((c) => selectedAvailableContactIds.has(c.id)).length;
+        selectAllEl.checked = selectedVisible === available.length;
+        selectAllEl.indeterminate = selectedVisible > 0 && selectedVisible < available.length;
+      }
+    }
+
+    function renderAvailableContacts() {
+      const listEl = document.getElementById('availableContactsList');
+      const available = getAvailableContacts();
+
+      if (!available.length) {
+        listEl.innerHTML = `<div class="muted" style="padding: 20px; text-align: center;">${
+          allContactsCache.length
+            ? 'Semua contact yang cocok sudah menjadi member grup ini.'
+            : 'Belum ada contact. Gunakan tab "Input Contact Baru".'
+        }</div>`;
+        updateAvailableSelectionUI();
+        return;
+      }
+
+      listEl.innerHTML = available.map((c) => {
+        const checked = selectedAvailableContactIds.has(c.id);
+        return `
+          <label class="member-row selectable ${checked ? 'selected' : ''}">
+            <input type="checkbox" class="available-contact-cb" data-id="${escapeHtml(c.id)}" ${checked ? 'checked' : ''}>
+            <div class="member-info">
+              <div class="member-name">${escapeHtml(c.name)}</div>
+              <div class="member-sub">
+                <span class="mono">${escapeHtml(c.phone)}</span>
+                ${c.company ? `<span>${escapeHtml(c.company)}</span>` : ''}
+              </div>
+            </div>
+          </label>
+        `;
+      }).join('');
+
+      updateAvailableSelectionUI();
+    }
+
+    window.openManageMembersModal = async function (groupId) {
+      selectedAvailableContactIds.clear();
+      selectedCurrentMemberIds.clear();
+      document.getElementById('currentMembersSearch').value = '';
+      document.getElementById('availableContactsSearch').value = '';
+      document.getElementById('newMemberContactForm').reset();
+      document.getElementById('newMemberAttachIfExists').checked = true;
+      setMsg(document.getElementById('manageMembersMessage'), '');
+      setMsg(document.getElementById('newMemberMessage'), '');
+      switchMemberSubtab('existing');
+
+      document.getElementById('manageMembersModal').classList.add('open');
+      document.getElementById('currentMembersList').innerHTML =
+        '<div class="muted" style="padding: 20px; text-align: center;">Memuat detail grup...</div>';
+
+      try {
+        const [groupRes, contactsRes] = await Promise.all([
+          apiFetch(`/api/contact-groups/${encodeURIComponent(groupId)}`),
+          apiFetch('/api/contacts'),
+        ]);
+        activeGroupDetail = groupRes.data;
+        allContactsCache = contactsRes.data || [];
+
+        document.getElementById('manageMembersTitle').textContent = `Kelola Member — ${activeGroupDetail.name}`;
+        document.getElementById('manageMembersDot').style.background = activeGroupDetail.color || '#25d366';
+
+        renderCurrentMembers();
+        renderAvailableContacts();
+      } catch (error) {
+        setMsg(document.getElementById('manageMembersMessage'), error.message, 'error');
+      }
+    };
+
+    function closeManageMembersModal() {
+      document.getElementById('manageMembersModal').classList.remove('open');
+      activeGroupDetail = null;
+      selectedAvailableContactIds.clear();
+      selectedCurrentMemberIds.clear();
+    }
+
+    document.getElementById('closeManageMembersBtn').addEventListener('click', closeManageMembersModal);
+    document.getElementById('manageMembersModal').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeManageMembersModal();
+    });
+
+    document.getElementById('currentMembersSearch').addEventListener('input', renderCurrentMembers);
+    document.getElementById('availableContactsSearch').addEventListener('input', renderAvailableContacts);
+
+    document.getElementById('currentMembersList').addEventListener('change', (e) => {
+      const cb = e.target.closest('.current-member-cb');
+      if (!cb) return;
+      const id = cb.getAttribute('data-id');
+      if (!id) return;
+      if (cb.checked) selectedCurrentMemberIds.add(id);
+      else selectedCurrentMemberIds.delete(id);
+      updateCurrentMembersSelectionUI();
+    });
+
+    document.getElementById('selectAllCurrentMembers').addEventListener('change', (e) => {
+      const checked = e.target.checked;
+      for (const m of getFilteredCurrentMembers()) {
+        if (checked) selectedCurrentMemberIds.add(m.id);
+        else selectedCurrentMemberIds.delete(m.id);
+      }
+      renderCurrentMembers();
+    });
+
+    document.getElementById('bulkRemoveMembersBtn').addEventListener('click', async () => {
+      if (!activeGroupDetail || selectedCurrentMemberIds.size === 0) return;
+      const ids = Array.from(selectedCurrentMemberIds);
+      const msg = document.getElementById('manageMembersMessage');
+      if (!confirm(`Keluarkan ${ids.length} member terpilih dari grup "${activeGroupDetail.name}"?`)) return;
+
+      try {
+        const res = await apiFetch(
+          `/api/contact-groups/${encodeURIComponent(activeGroupDetail.id)}/members/remove`,
+          {
+            method: 'POST',
+            body: JSON.stringify({ contactIds: ids }),
+          }
+        );
+        activeGroupDetail = res.data.group;
+        selectedCurrentMemberIds.clear();
+        setMsg(msg, res.message, 'success');
+        await refreshAllData();
+        renderCurrentMembers();
+        renderAvailableContacts();
+      } catch (error) {
+        setMsg(msg, error.message, 'error');
+      }
+    });
+
+    document.getElementById('verifyGroupMembersBtn').addEventListener('click', async () => {
+      if (!activeGroupDetail) return;
+      const btn = document.getElementById('verifyGroupMembersBtn');
+      const msg = document.getElementById('manageMembersMessage');
+      btn.disabled = true;
+      setMsg(msg, 'Memverifikasi nomor WhatsApp semua member grup...');
+      try {
+        const res = await apiFetch(
+          `/api/contact-groups/${encodeURIComponent(activeGroupDetail.id)}/verify-whatsapp`,
+          { method: 'POST' }
+        );
+        activeGroupDetail = res.data.group;
+        setMsg(msg, res.message, 'success');
+        await refreshAllData();
+        renderCurrentMembers();
+      } catch (error) {
+        setMsg(msg, error.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('availableContactsList').addEventListener('change', (e) => {
+      const cb = e.target.closest('.available-contact-cb');
+      if (!cb) return;
+      const id = cb.getAttribute('data-id');
+      if (!id) return;
+      if (cb.checked) selectedAvailableContactIds.add(id);
+      else selectedAvailableContactIds.delete(id);
+      const row = cb.closest('.member-row');
+      if (row) row.classList.toggle('selected', cb.checked);
+      updateAvailableSelectionUI();
+    });
+
+    document.getElementById('selectAllAvailable').addEventListener('change', (e) => {
+      const checked = e.target.checked;
+      for (const c of getAvailableContacts()) {
+        if (checked) selectedAvailableContactIds.add(c.id);
+        else selectedAvailableContactIds.delete(c.id);
+      }
+      renderAvailableContacts();
+    });
+
+    document.getElementById('addSelectedMembersBtn').addEventListener('click', async () => {
+      if (!activeGroupDetail || selectedAvailableContactIds.size === 0) return;
+      const btn = document.getElementById('addSelectedMembersBtn');
+      const msg = document.getElementById('manageMembersMessage');
+      btn.disabled = true;
+      setMsg(msg, 'Menambahkan member ke grup...');
+
+      try {
+        const res = await apiFetch(
+          `/api/contact-groups/${encodeURIComponent(activeGroupDetail.id)}/members`,
+          {
+            method: 'POST',
+            body: JSON.stringify({ contactIds: Array.from(selectedAvailableContactIds) }),
+          }
+        );
+        activeGroupDetail = res.data.group;
+        selectedAvailableContactIds.clear();
+        setMsg(msg, res.message, 'success');
+        await refreshAllData();
+        renderCurrentMembers();
+        renderAvailableContacts();
+      } catch (error) {
+        setMsg(msg, error.message, 'error');
+      } finally {
+        updateAvailableSelectionUI();
+      }
+    });
+
+    window.handleRemoveMember = async function (contactId) {
+      if (!activeGroupDetail) return;
+      const msg = document.getElementById('manageMembersMessage');
+      try {
+        const res = await apiFetch(
+          `/api/contact-groups/${encodeURIComponent(activeGroupDetail.id)}/members/${encodeURIComponent(contactId)}`,
+          { method: 'DELETE' }
+        );
+        activeGroupDetail = res.data.group;
+        selectedCurrentMemberIds.delete(contactId);
+        setMsg(msg, res.message, 'success');
+        await refreshAllData();
+        renderCurrentMembers();
+        renderAvailableContacts();
+      } catch (error) {
+        setMsg(msg, error.message, 'error');
+      }
+    };
+
+    document.getElementById('newMemberContactForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!activeGroupDetail) return;
+      const btn = document.getElementById('saveNewMemberBtn');
+      const msg = document.getElementById('newMemberMessage');
+      const topMsg = document.getElementById('manageMembersMessage');
+      btn.disabled = true;
+      setMsg(msg, 'Menyimpan contact dan menambahkan ke grup...');
+
+      try {
+        const res = await apiFetch(
+          `/api/contact-groups/${encodeURIComponent(activeGroupDetail.id)}/members/new-contact`,
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              name: document.getElementById('newMemberName').value.trim(),
+              phone: document.getElementById('newMemberPhone').value.trim(),
+              email: document.getElementById('newMemberEmail').value.trim() || null,
+              company: document.getElementById('newMemberCompany').value.trim() || null,
+              city: document.getElementById('newMemberCity').value.trim() || null,
+              notes: document.getElementById('newMemberNotes').value.trim() || null,
+              tags: document.getElementById('newMemberTags').value.trim() || null,
+              attachIfExists: document.getElementById('newMemberAttachIfExists').checked,
+            }),
+          }
+        );
+        activeGroupDetail = res.data.group;
+        document.getElementById('newMemberContactForm').reset();
+        document.getElementById('newMemberAttachIfExists').checked = true;
+        setMsg(msg, res.message, 'success');
+        setMsg(topMsg, res.message, 'success');
+        await refreshAllData();
+        renderCurrentMembers();
+        renderAvailableContacts();
+      } catch (error) {
+        setMsg(msg, error.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // --- Export CSV (lengkap dengan groups, company, city, notes, opt-out, wa_verified) ---
     document.getElementById('exportBtn').addEventListener('click', () => {
       if (!cachedContacts.length) {
         alert('Belum ada contact untuk di-export.');
         return;
       }
+      const groupMap = new Map(cachedGroups.map((g) => [g.id, g.name]));
       const csvEscape = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
       const lines = [
-        'name,phone,email,tags',
-        ...cachedContacts.map((c) =>
-          [csvEscape(c.name), csvEscape(c.phone), csvEscape(c.email || ''), csvEscape((c.tags || []).join('|'))].join(',')
-        ),
+        'name,phone,email,company,city,notes,tags,groups,is_unsubscribed,wa_verified',
+        ...cachedContacts.map((c) => {
+          const groupNames = (c.group_ids || []).map((gid) => groupMap.get(gid)).filter(Boolean);
+          return [
+            csvEscape(c.name),
+            csvEscape(c.phone),
+            csvEscape(c.email || ''),
+            csvEscape(c.company || ''),
+            csvEscape(c.city || ''),
+            csvEscape(c.notes || ''),
+            csvEscape((c.tags || []).join('|')),
+            csvEscape(groupNames.join('|')),
+            csvEscape(c.is_unsubscribed ? 'yes' : 'no'),
+            csvEscape(c.wa_verified === null ? 'unchecked' : c.wa_verified ? 'valid' : 'invalid'),
+          ].join(',');
+        }),
       ];
       const blob = new Blob([lines.join('\n') + '\n'], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
@@ -717,28 +2260,47 @@
       URL.revokeObjectURL(url);
     });
 
+    // --- Escape key closes modals ---
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeCreateModal();
+        closeImportModal();
+        document.getElementById('editModal').classList.remove('open');
+        closeGroupFormModal();
+        closeImportWaGroupModal();
+        closeManageMembersModal();
+      }
+    });
+
+    // --- Filters & Refresh ---
+    document.getElementById('groupFilter').addEventListener('change', loadContacts);
     document.getElementById('tagFilter').addEventListener('change', loadContacts);
+    document.getElementById('statusFilter').addEventListener('change', loadContacts);
     document.getElementById('searchInput').addEventListener('input', () => {
       clearTimeout(searchTimer);
       searchTimer = setTimeout(loadContacts, 250);
     });
 
-    document.getElementById('refreshBtn').addEventListener('click', () => {
-      loadContacts();
-      loadTags();
+    document.getElementById('groupSearchInput').addEventListener('input', () => {
+      clearTimeout(groupSearchTimer);
+      groupSearchTimer = setTimeout(loadGroups, 250);
     });
 
+    document.getElementById('refreshBtn').addEventListener('click', refreshAllData);
+    document.getElementById('refreshGroupsBtn').addEventListener('click', refreshAllData);
+
     initAppLayout({
-      title: 'Contacts',
-      subtitle: 'Kelola daftar contact, tag/grup, import dan export CSV',
+      title: 'Contacts & Grup',
+      subtitle: 'Kelola daftar contact, grup contact, member grup, import WA & CSV',
     }).then((user) => {
       if (user) {
         const roleLabel = user.role === 'super_admin' ? 'Super Admin' : user.role;
         const sub = document.getElementById('pageSubtitle');
-        if (sub) sub.textContent = `Daftar contact milik ${user.name} (${roleLabel}) — CRUD, Import & Export CSV`;
+        if (sub) {
+          sub.textContent = `Contact & grup milik ${user.name} (${roleLabel}) — CRUD, Bulk Action, Import Grup WA & CSV`;
+        }
       }
-      loadContacts();
-      loadTags();
+      refreshAllData();
     });
   </script>
 </body>

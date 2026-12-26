@@ -649,6 +649,10 @@
                   <span>Subtotal</span>
                   <strong id="paperSubtotal">Rp0</strong>
                 </div>
+                <div class="paper-total-row hidden" id="paperDiscountRow" style="color:#059669;">
+                  <span id="paperDiscountLabel">Diskon Voucher</span>
+                  <strong id="paperDiscountAmount">-Rp0</strong>
+                </div>
                 <div class="paper-total-row">
                   <span>Pajak (PPN)</span>
                   <strong id="paperTax">Rp0</strong>
@@ -1011,6 +1015,18 @@
         `;
 
         el.paperSubtotal.textContent = formatRp(inv.subtotal);
+        const discRow = document.getElementById('paperDiscountRow');
+        if (discRow) {
+          if (inv.discount_amount && inv.discount_amount > 0) {
+            document.getElementById('paperDiscountLabel').textContent = inv.voucher_code
+              ? `Diskon Voucher (${inv.voucher_code})`
+              : 'Diskon Voucher';
+            document.getElementById('paperDiscountAmount').textContent = `-${formatRp(inv.discount_amount)}`;
+            discRow.classList.remove('hidden');
+          } else {
+            discRow.classList.add('hidden');
+          }
+        }
         el.paperTax.textContent = formatRp(inv.tax_amount);
         el.paperTotal.textContent = formatRp(inv.total_amount);
         el.paperFooterId.textContent = `ID: ${inv.id}`;

@@ -612,6 +612,7 @@
               <tr><td>Metode Pembayaran</td><td>${escapeHtml(inv.midtrans?.payment_type || '-')}</td></tr>
               <tr><td>Tanggal Terbit</td><td>${escapeHtml(formatDate(inv.issued_at, true))}</td></tr>
               <tr><td>Tanggal Lunas</td><td>${escapeHtml(inv.paid_at ? formatDate(inv.paid_at, true) : '-')}</td></tr>
+              ${inv.discount_amount > 0 ? `<tr><td>Diskon Voucher (${escapeHtml(inv.voucher_code || '-')})</td><td style="color:#059669;">-${escapeHtml(formatRp(inv.discount_amount))}</td></tr>` : ''}
               <tr class="total"><td>Total</td><td>${escapeHtml(formatRp(inv.total_amount))}</td></tr>
             </table>
             <script>window.print();<\/script>
@@ -685,7 +686,10 @@
                     <strong>${escapeHtml(typeLabel)}</strong> · ${escapeHtml(inv.tarif_snapshot?.name || '-')} (${inv.qty} ${unitLabel} × ${escapeHtml(formatRp(inv.unit_price))})
                   </div>
                 </td>
-                <td style="font-weight:700;color:#f8fafc;">${escapeHtml(formatRp(inv.total_amount))}</td>
+                <td style="font-weight:700;color:#f8fafc;">
+                  ${escapeHtml(formatRp(inv.total_amount))}
+                  ${inv.discount_amount > 0 ? `<div style="font-size:11px;font-weight:500;color:#34d399;margin-top:2px;">Voucher ${escapeHtml(inv.voucher_code || '')} (-${escapeHtml(formatRp(inv.discount_amount))})</div>` : ''}
+                </td>
                 <td>${invStatusBadge(inv.status)}</td>
                 <td class="muted">
                   <div>Terbit: ${escapeHtml(formatDate(inv.issued_at, true))}</div>

@@ -23,6 +23,13 @@ import { redisConnection } from '../queues/redis.js';
 import { messageQueue } from '../queues/messageQueue.js';
 import { whatsAppCore } from '../core/baileys.js';
 import { logger } from '../utils/logger.js';
+import {
+  redeemVoucherUsageByInvoice,
+  releaseVoucherUsageByInvoice,
+  reserveVoucherForInvoice,
+  type InvoiceVoucherSnapshot,
+} from './voucherService.js';
+import { getUserById, listUsers, type PublicUserRecord } from './userService.js';
 
 export const SUBSCRIPTION_STATUSES = [
   'pending_payment',
@@ -110,6 +117,9 @@ export interface InvoiceRecord {
   qty: number;
   unit_price: number;
   subtotal: number;
+  discount_amount: number;
+  voucher_code: string | null;
+  voucher_snapshot: InvoiceVoucherSnapshot | null;
   tax_amount: number;
   total_amount: number;
   currency: string;
@@ -127,6 +137,65 @@ export interface InvoiceRecord {
 export interface SubscriptionWithLastInvoice extends SubscriptionRecord {
   last_invoice: InvoiceRecord | null;
   invoice_count?: number;
+}
+
+export interface SubscriptionOwnerSummary {
+  id: string;
+  name: string;
+  email: string | null;
+  username: string | null;
+  role: string;
+  status: string;
+}
+
+export interface AdminSubscriptionListItem extends SubscriptionWithLastInvoice {
+  owner: SubscriptionOwnerSummary;
+}
+
+export interface AdminSubscriptionDetail extends SubscriptionDetail {
+  owner: SubscriptionOwnerSummary;
+}
+
+export interface AdminSubscriptionSummary {
+  total: number;
+  active: number;
+  trial: number;
+  pending_payment: number;
+  expired: number;
+  suspended: number;
+  cancelled: number;
+  unique_users: number;
+}
+
+export type AdminCreateSubscriptionMode = 'activate_manual' | 'trial' | 'invoice_midtrans';
+
+export interface AdminCreateSubscriptionInput {
+  user_id: string;
+  nama_langganan: string;
+  tarif_id: string;
+  qty: number;
+  mode: AdminCreateSubscriptionMode;
+  mark_as_free?: boolean;
+  start_periode?: string | null;
+  end_periode?: string | null;
+  notify_phone?: string | null;
+}
+
+export interface AdminUpdateSubscriptionInput {
+  nama_langganan?: string;
+  tarif_id?: string;
+  status?: SubscriptionStatus;
+  start_periode?: string | null;
+  end_periode?: string | null;
+  notify_phone?: string | null;
+}
+
+export interface AdminExtendSubscriptionInput {
+  qty?: number;
+  days?: number;
+  tarif_id?: string;
+  create_invoice?: boolean;
+  mark_as_free?: boolean;
 }
 
 export interface SubscriptionDetail extends SubscriptionRecord {
@@ -152,12 +221,14 @@ export interface CreateSubscriptionInput {
   qty: number;
   notify_phone?: string | null;
   use_trial?: boolean;
+  voucher_code?: string | null;
 }
 
 export interface RenewSubscriptionInput {
   tarif_id?: string;
   qty: number;
   replace_pending_invoice?: boolean;
+  voucher_code?: string | null;
 }
 
 export interface PaymentPayload {
@@ -365,6 +436,9 @@ function normalizeInvoiceRecord(id: string, val: Partial<InvoiceRecord>): Invoic
     qty: typeof val.qty === 'number' && val.qty >= 1 ? Math.floor(val.qty) : 1,
     unit_price: typeof val.unit_price === 'number' ? val.unit_price : 0,
     subtotal: typeof val.subtotal === 'number' ? val.subtotal : 0,
+    discount_amount: typeof val.discount_amount === 'number' ? Math.max(0, Math.round(val.discount_amount)) : 0,
+    voucher_code: typeof val.voucher_code === 'string' && val.voucher_code.trim() ? val.voucher_code.trim() : null,
+    voucher_snapshot: val.voucher_snapshot ?? null,
     tax_amount: typeof val.tax_amount === 'number' ? val.tax_amount : 0,
     total_amount: typeof val.total_amount === 'number' ? val.total_amount : 0,
     currency: val.currency || 'IDR',
@@ -519,6 +593,28 @@ function assertTarifEligibleForCheckout(tarif: TarifAppRecord): void {
   }
 }
 
+export async function hasUserActiveSubscription(userId: string): Promise<boolean> {
+  const db = getFirebaseDatabase();
+  if (!db) return true;
+
+  const idxSnap = await db.ref(`${USER_SUBSCRIPTIONS_PATH}/${userId}`).get();
+  const idxVal = idxSnap.val() as Record<string, boolean> | null;
+  if (!idxVal) return false;
+
+  const subIds = Object.keys(idxVal);
+  if (subIds.length === 0) return false;
+
+  const fetched = await Promise.all(subIds.map((subId) => fetchSubscriptionRaw(subId)));
+  const nowMs = Date.now();
+
+  return fetched.some((sub) => {
+    if (!sub) return false;
+    if ((sub.status !== 'active' && sub.status !== 'trial') || !sub.end_periode) return false;
+    const endMs = Date.parse(sub.end_periode);
+    return !Number.isNaN(endMs) && endMs > nowMs;
+  });
+}
+
 export async function listSubscriptions(options: {
   userId: string;
   isAdmin: boolean;
@@ -632,11 +728,18 @@ export async function createSubscription(
     }
   }
 
+  const rawVoucherCode = input.voucher_code?.trim() || null;
+  if (useTrial && rawVoucherCode) {
+    throw new SubscriptionServiceError(
+      'Kode voucher tidak dapat digunakan bersamaan dengan mode Free Trial.',
+      400
+    );
+  }
+
   const qty = useTrial ? 1 : Math.floor(input.qty);
   const unitPrice = useTrial ? 0 : Math.round(tarif.price);
   const subtotal = unitPrice * qty;
   const taxAmount = 0;
-  const totalAmount = subtotal + taxAmount;
   const notifyPhone = normalizeNotifyPhone(input.notify_phone);
 
   const now = new Date();
@@ -650,6 +753,24 @@ export async function createSubscription(
   const invoiceNumber = generateInvoiceNumber(now);
   const snapshot = buildTarifSnapshot(tarif);
   const midtransPub = getMidtransPublicConfig();
+
+  let voucherSnapshot: InvoiceVoucherSnapshot | null = null;
+  let discountAmount = 0;
+  if (!useTrial && rawVoucherCode) {
+    voucherSnapshot = await reserveVoucherForInvoice({
+      code: rawVoucherCode,
+      userId: actor.id,
+      tarif,
+      qty,
+      invoiceType: 'initial',
+      subscriptionId: subId,
+      invoiceId: invId,
+      invoiceNumber,
+    });
+    discountAmount = voucherSnapshot.discount_amount;
+  }
+
+  const totalAmount = Math.max(0, subtotal - discountAmount + taxAmount);
 
   let invoiceStatus: InvoiceStatus = 'unpaid';
   let invoiceType: InvoiceType = useTrial ? 'trial' : 'initial';
@@ -677,7 +798,7 @@ export async function createSubscription(
       redirect_url: null,
     };
   } else if (totalAmount === 0) {
-    // Paket gratis: langsung aktif tanpa memanggil Midtrans
+    // Paket gratis atau diskon voucher 100%: langsung aktif tanpa memanggil Midtrans
     const endDate = addBillingPeriod(now, tarif.billed, qty);
     invoiceStatus = 'paid';
     subStatus = 'active';
@@ -693,23 +814,35 @@ export async function createSubscription(
       redirect_url: null,
     };
   } else {
-    const snap = await createSnapTransaction({
-      orderId: invoiceNumber,
-      grossAmount: totalAmount,
-      item: {
-        id: tarif.id,
-        name: `${tarif.name} (${tarif.billed === 'yearly' ? 'Tahunan' : 'Bulanan'})`,
-        price: unitPrice,
-        quantity: qty,
-      },
-      customer: {
-        name: actor.name || actor.username,
-        email: actor.email,
-        phone: notifyPhone,
-      },
-      expiryHours: config.subscription.invoiceExpiryHours,
-      finishUrl: `${config.subscription.appBaseUrl}/subscriptions/${subId}?invoice=${invId}`,
-    });
+    let snap;
+    try {
+      snap = await createSnapTransaction({
+        orderId: invoiceNumber,
+        grossAmount: totalAmount,
+        item: {
+          id: tarif.id,
+          name: `${tarif.name} (${tarif.billed === 'yearly' ? 'Tahunan' : 'Bulanan'})`,
+          price: unitPrice,
+          quantity: qty,
+        },
+        discount:
+          voucherSnapshot && discountAmount > 0
+            ? { code: voucherSnapshot.code, amount: discountAmount }
+            : null,
+        customer: {
+          name: actor.name || actor.username,
+          email: actor.email,
+          phone: notifyPhone,
+        },
+        expiryHours: config.subscription.invoiceExpiryHours,
+        finishUrl: `${config.subscription.appBaseUrl}/subscriptions/${subId}?invoice=${invId}`,
+      });
+    } catch (err) {
+      if (voucherSnapshot) {
+        await releaseVoucherUsageByInvoice(invId, 'midtrans_error');
+      }
+      throw err;
+    }
 
     midtransInfo = {
       order_id: invoiceNumber,
@@ -760,6 +893,9 @@ export async function createSubscription(
     qty,
     unit_price: unitPrice,
     subtotal,
+    discount_amount: discountAmount,
+    voucher_code: voucherSnapshot?.code ?? null,
+    voucher_snapshot: voucherSnapshot,
     tax_amount: taxAmount,
     total_amount: totalAmount,
     currency: 'IDR',
@@ -793,7 +929,18 @@ export async function createSubscription(
     };
   }
 
-  await db.ref().update(updates);
+  try {
+    await db.ref().update(updates);
+  } catch (err) {
+    if (voucherSnapshot) {
+      await releaseVoucherUsageByInvoice(invId, 'db_error');
+    }
+    throw err;
+  }
+
+  if (voucherSnapshot && invoiceStatus === 'paid') {
+    await redeemVoucherUsageByInvoice(invId);
+  }
 
   logger.info(
     {
@@ -906,11 +1053,13 @@ export async function renewSubscription(
 
   // Jika replace_pending_invoice === true, batalkan invoice aktif lama terlebih dahulu
   const cancelUpdates: Record<string, unknown> = {};
+  const replacedInvoiceIds: string[] = [];
   if (activeInvoices.length > 0 && input.replace_pending_invoice) {
     const nowIso = now.toISOString();
     for (const oldInv of activeInvoices) {
       cancelUpdates[`${INVOICES_PATH}/${oldInv.id}/status`] = 'cancelled';
       cancelUpdates[`${INVOICES_PATH}/${oldInv.id}/updated_at`] = nowIso;
+      replacedInvoiceIds.push(oldInv.id);
       if (oldInv.midtrans?.order_id) {
         void cancelMidtransTransaction(oldInv.midtrans.order_id);
       }
@@ -921,7 +1070,6 @@ export async function renewSubscription(
   const unitPrice = Math.round(tarif.price);
   const subtotal = unitPrice * qty;
   const taxAmount = 0;
-  const totalAmount = subtotal + taxAmount;
 
   const nowIso = now.toISOString();
   const dueIso = new Date(
@@ -933,6 +1081,30 @@ export async function renewSubscription(
   const snapshot = buildTarifSnapshot(tarif);
   const invoiceType: InvoiceType = existing.activated_at ? 'renewal' : 'initial';
   const midtransPub = getMidtransPublicConfig();
+
+  // Lepaskan kuota voucher dari invoice lama terlebih dahulu agar user bisa memakai voucher yang sama pada invoice pengganti
+  for (const oldInvId of replacedInvoiceIds) {
+    await releaseVoucherUsageByInvoice(oldInvId, 'replaced');
+  }
+
+  const rawVoucherCode = input.voucher_code?.trim() || null;
+  let voucherSnapshot: InvoiceVoucherSnapshot | null = null;
+  let discountAmount = 0;
+  if (rawVoucherCode) {
+    voucherSnapshot = await reserveVoucherForInvoice({
+      code: rawVoucherCode,
+      userId: existing.user_id,
+      tarif,
+      qty,
+      invoiceType,
+      subscriptionId: existing.id,
+      invoiceId: invId,
+      invoiceNumber,
+    });
+    discountAmount = voucherSnapshot.discount_amount;
+  }
+
+  const totalAmount = Math.max(0, subtotal - discountAmount + taxAmount);
 
   let invoiceStatus: InvoiceStatus = 'unpaid';
   let nextSubStatus: SubscriptionStatus =
@@ -972,23 +1144,35 @@ export async function renewSubscription(
       redirect_url: null,
     };
   } else {
-    const snap = await createSnapTransaction({
-      orderId: invoiceNumber,
-      grossAmount: totalAmount,
-      item: {
-        id: tarif.id,
-        name: `${invoiceType === 'renewal' ? 'Perpanjang ' : ''}${tarif.name}`,
-        price: unitPrice,
-        quantity: qty,
-      },
-      customer: {
-        name: actor.name || actor.username,
-        email: actor.email,
-        phone: existing.notify_phone,
-      },
-      expiryHours: config.subscription.invoiceExpiryHours,
-      finishUrl: `${config.subscription.appBaseUrl}/subscriptions/${existing.id}?invoice=${invId}`,
-    });
+    let snap;
+    try {
+      snap = await createSnapTransaction({
+        orderId: invoiceNumber,
+        grossAmount: totalAmount,
+        item: {
+          id: tarif.id,
+          name: `${invoiceType === 'renewal' ? 'Perpanjang ' : ''}${tarif.name}`,
+          price: unitPrice,
+          quantity: qty,
+        },
+        discount:
+          voucherSnapshot && discountAmount > 0
+            ? { code: voucherSnapshot.code, amount: discountAmount }
+            : null,
+        customer: {
+          name: actor.name || actor.username,
+          email: actor.email,
+          phone: existing.notify_phone,
+        },
+        expiryHours: config.subscription.invoiceExpiryHours,
+        finishUrl: `${config.subscription.appBaseUrl}/subscriptions/${existing.id}?invoice=${invId}`,
+      });
+    } catch (err) {
+      if (voucherSnapshot) {
+        await releaseVoucherUsageByInvoice(invId, 'midtrans_error');
+      }
+      throw err;
+    }
 
     midtransInfo = {
       order_id: invoiceNumber,
@@ -1036,6 +1220,9 @@ export async function renewSubscription(
     qty,
     unit_price: unitPrice,
     subtotal,
+    discount_amount: discountAmount,
+    voucher_code: voucherSnapshot?.code ?? null,
+    voucher_snapshot: voucherSnapshot,
     tax_amount: taxAmount,
     total_amount: totalAmount,
     currency: 'IDR',
@@ -1060,7 +1247,18 @@ export async function renewSubscription(
     [`${INVOICE_ORDER_ID_INDEX_PATH}/${sanitizeRtdbKey(invoiceNumber)}`]: invId,
   };
 
-  await db.ref().update(updates);
+  try {
+    await db.ref().update(updates);
+  } catch (err) {
+    if (voucherSnapshot) {
+      await releaseVoucherUsageByInvoice(invId, 'db_error');
+    }
+    throw err;
+  }
+
+  if (voucherSnapshot && invoiceStatus === 'paid') {
+    await redeemVoucherUsageByInvoice(invId);
+  }
 
   logger.info(
     {
@@ -1119,10 +1317,12 @@ export async function cancelPendingSubscription(
     [`${SUBSCRIPTIONS_PATH}/${existing.id}/updated_at`]: nowIso,
   };
 
+  const cancelledInvIds: string[] = [];
   for (const inv of invoices) {
     if (inv.status === 'unpaid' || inv.status === 'pending') {
       updates[`${INVOICES_PATH}/${inv.id}/status`] = 'cancelled';
       updates[`${INVOICES_PATH}/${inv.id}/updated_at`] = nowIso;
+      cancelledInvIds.push(inv.id);
       if (inv.midtrans?.order_id) {
         void cancelMidtransTransaction(inv.midtrans.order_id);
       }
@@ -1130,6 +1330,9 @@ export async function cancelPendingSubscription(
   }
 
   await db.ref().update(updates);
+  for (const invId of cancelledInvIds) {
+    await releaseVoucherUsageByInvoice(invId, 'cancelled');
+  }
   return {
     ...existing,
     status: 'cancelled',
@@ -1347,6 +1550,9 @@ async function applyMidtransNotification(
         updated_at: nowIso,
       };
       await db.ref(`${INVOICES_PATH}/${invoice.id}`).set(nextInvoice);
+      if (mappedStatus === 'expired' || mappedStatus === 'failed') {
+        await releaseVoucherUsageByInvoice(invoice.id, mappedStatus);
+      }
       return { invoice: nextInvoice, subscription, activated: false };
     }
 
@@ -1401,6 +1607,7 @@ async function applyMidtransNotification(
 
     updates[`${INVOICES_PATH}/${invoice.id}`] = paidInvoice;
     await db.ref().update(updates);
+    await redeemVoucherUsageByInvoice(invoice.id);
 
     logger.info(
       {
@@ -1602,6 +1809,11 @@ export async function changeInvoicePaymentMethod(
     let nextStatus: InvoiceStatus = 'pending';
     let payment: PaymentPayload;
 
+    const invoiceDiscount =
+      inv.discount_amount > 0 && inv.voucher_code
+        ? { code: inv.voucher_code, amount: inv.discount_amount }
+        : null;
+
     if (channel === 'snap') {
       const snap = await createSnapTransaction({
         orderId: newOrderId,
@@ -1612,6 +1824,7 @@ export async function changeInvoicePaymentMethod(
           price: inv.unit_price,
           quantity: inv.qty,
         },
+        discount: invoiceDiscount,
         customer: {
           name: actor.name || actor.username,
           email: actor.email,
@@ -1658,6 +1871,7 @@ export async function changeInvoicePaymentMethod(
           price: inv.unit_price,
           quantity: inv.qty,
         },
+        discount: invoiceDiscount,
         customer: {
           name: actor.name || actor.username,
           email: actor.email,
@@ -1738,6 +1952,7 @@ export async function runSubscriptionMaintenance(): Promise<MaintenanceResult> {
   // 1. Auto-expire invoices yang lewat due_at
   const invSnap = await db.ref(INVOICES_PATH).get();
   const invUpdates: Record<string, unknown> = {};
+  const expiredInvoiceIds: string[] = [];
   invSnap.forEach((child) => {
     const val = child.val() as Partial<InvoiceRecord> | null;
     if (!val || !child.key) return;
@@ -1747,12 +1962,16 @@ export async function runSubscriptionMaintenance(): Promise<MaintenanceResult> {
       if (!Number.isNaN(dueMs) && dueMs <= now) {
         invUpdates[`${INVOICES_PATH}/${inv.id}/status`] = 'expired';
         invUpdates[`${INVOICES_PATH}/${inv.id}/updated_at`] = nowIso;
+        expiredInvoiceIds.push(inv.id);
         expiredInvoices += 1;
       }
     }
   });
   if (Object.keys(invUpdates).length > 0) {
     await db.ref().update(invUpdates);
+    for (const invId of expiredInvoiceIds) {
+      await releaseVoucherUsageByInvoice(invId, 'expired');
+    }
   }
 
   // 2. Auto-expire subscriptions & kirim pengingat H-7 / H-3 / H-1
@@ -1816,4 +2035,806 @@ export async function runSubscriptionMaintenance(): Promise<MaintenanceResult> {
     'Subscription maintenance completed'
   );
   return { expiredInvoices, expiredSubscriptions, remindersSent };
+}
+
+// ============================================================================
+// SUPER ADMIN SUBSCRIPTION MANAGEMENT
+// ============================================================================
+
+function buildOwnerSummaryFromUser(
+  userId: string,
+  userMap: Map<string, PublicUserRecord>
+): SubscriptionOwnerSummary {
+  const found = userMap.get(userId);
+  if (found) {
+    return {
+      id: found.id,
+      name: found.name,
+      email: found.email,
+      username: found.username,
+      role: found.role,
+      status: found.status,
+    };
+  }
+  if (userId === 'super_admin' || userId === 'bootstrap_admin') {
+    return {
+      id: userId,
+      name: 'Super Admin',
+      email: null,
+      username: userId,
+      role: 'super_admin',
+      status: 'active',
+    };
+  }
+  return {
+    id: userId,
+    name: userId,
+    email: null,
+    username: null,
+    role: 'unknown',
+    status: 'unknown',
+  };
+}
+
+function parseOptionalIsoDate(value: string | null | undefined, label: string): string | null {
+  if (value === undefined || value === null || value === '') return null;
+  const ms = Date.parse(value);
+  if (Number.isNaN(ms)) {
+    throw new SubscriptionServiceError(`Format tanggal ${label} tidak valid.`, 400);
+  }
+  return new Date(ms).toISOString();
+}
+
+export async function listAllSubscriptionsForAdmin(filters?: {
+  userId?: string;
+  tarifId?: string;
+  status?: SubscriptionStatus;
+  search?: string;
+}): Promise<{
+  items: AdminSubscriptionListItem[];
+  summary: AdminSubscriptionSummary;
+}> {
+  const db = requireDb();
+
+  const [subSnap, allUsers] = await Promise.all([
+    db.ref(SUBSCRIPTIONS_PATH).get(),
+    listUsers().catch(() => [] as PublicUserRecord[]),
+  ]);
+
+  const userMap = new Map<string, PublicUserRecord>();
+  for (const u of allUsers) {
+    userMap.set(u.id, u);
+  }
+
+  const allSubs: SubscriptionRecord[] = [];
+  subSnap.forEach((child) => {
+    const val = child.val() as Partial<SubscriptionRecord> | null;
+    if (!val || !child.key) return;
+    allSubs.push(normalizeSubscriptionRecord(child.key, val));
+  });
+
+  // Hitung KPI summary dari seluruh langganan (sebelum filter tampilan)
+  const uniqueUserIds = new Set<string>();
+  const summary: AdminSubscriptionSummary = {
+    total: allSubs.length,
+    active: 0,
+    trial: 0,
+    pending_payment: 0,
+    expired: 0,
+    suspended: 0,
+    cancelled: 0,
+    unique_users: 0,
+  };
+  for (const sub of allSubs) {
+    uniqueUserIds.add(sub.user_id);
+    if (sub.status === 'active') summary.active += 1;
+    else if (sub.status === 'trial') summary.trial += 1;
+    else if (sub.status === 'pending_payment') summary.pending_payment += 1;
+    else if (sub.status === 'expired') summary.expired += 1;
+    else if (sub.status === 'suspended') summary.suspended += 1;
+    else if (sub.status === 'cancelled') summary.cancelled += 1;
+  }
+  summary.unique_users = uniqueUserIds.size;
+
+  const searchLower = filters?.search?.trim().toLowerCase();
+  const filtered = allSubs.filter((sub) => {
+    if (filters?.userId && sub.user_id !== filters.userId) return false;
+    if (filters?.tarifId && sub.tarif_id !== filters.tarifId) return false;
+    if (filters?.status && sub.status !== filters.status) return false;
+    if (searchLower) {
+      const owner = buildOwnerSummaryFromUser(sub.user_id, userMap);
+      const hay = [
+        sub.nama_langganan,
+        sub.tarif_snapshot.name,
+        sub.id,
+        sub.user_id,
+        owner.name,
+        owner.email || '',
+        owner.username || '',
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(searchLower)) return false;
+    }
+    return true;
+  });
+
+  filtered.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+
+  const items = await Promise.all(
+    filtered.map(async (sub): Promise<AdminSubscriptionListItem> => {
+      const [lastInvoice, invIdxSnap] = await Promise.all([
+        sub.last_invoice_id ? fetchInvoiceRaw(sub.last_invoice_id) : Promise.resolve(null),
+        db.ref(`${SUBSCRIPTION_INVOICES_PATH}/${sub.id}`).get(),
+      ]);
+      const invCount = invIdxSnap.exists()
+        ? Object.keys(invIdxSnap.val() as Record<string, boolean>).length
+        : 0;
+      return {
+        ...sub,
+        last_invoice: lastInvoice,
+        invoice_count: invCount,
+        owner: buildOwnerSummaryFromUser(sub.user_id, userMap),
+      };
+    })
+  );
+
+  return { items, summary };
+}
+
+export async function getAdminSubscriptionDetail(id: string): Promise<AdminSubscriptionDetail> {
+  const sub = await fetchSubscriptionRaw(id);
+  if (!sub) {
+    throw new SubscriptionServiceError('Langganan tidak ditemukan.', 404);
+  }
+
+  const [invoices, allUsers] = await Promise.all([
+    fetchInvoicesForSubscription(sub.id),
+    listUsers().catch(() => [] as PublicUserRecord[]),
+  ]);
+
+  const userMap = new Map<string, PublicUserRecord>();
+  for (const u of allUsers) {
+    userMap.set(u.id, u);
+  }
+
+  return {
+    ...sub,
+    invoices,
+    owner: buildOwnerSummaryFromUser(sub.user_id, userMap),
+  };
+}
+
+export async function adminCreateSubscription(
+  input: AdminCreateSubscriptionInput,
+  actor: SubscriptionActor
+): Promise<CreateSubscriptionResult> {
+  if (!actor.isSuperAdmin) {
+    throw new SubscriptionServiceError('Hanya Super Admin yang dapat mengelola langganan user.', 403);
+  }
+
+  const db = requireDb();
+  const targetUser = await getUserById(input.user_id);
+  const tarif = await getTarifById(input.tarif_id, { includeInactive: true });
+
+  if (input.mode === 'invoice_midtrans') {
+    assertTarifEligibleForCheckout(tarif);
+  }
+
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const dueIso = new Date(
+    now.getTime() + config.subscription.invoiceExpiryHours * 60 * 60 * 1000
+  ).toISOString();
+
+  const qty = input.mode === 'trial' ? 1 : Math.max(1, Math.floor(input.qty));
+  const notifyPhone = normalizeNotifyPhone(input.notify_phone);
+  const subId = generateSubscriptionId();
+  const invId = generateInvoiceId();
+  const invoiceNumber = generateInvoiceNumber(now);
+  const snapshot = buildTarifSnapshot(tarif);
+  const midtransPub = getMidtransPublicConfig();
+
+  const customStartIso = parseOptionalIsoDate(input.start_periode, 'mulai periode');
+  const customEndIso = parseOptionalIsoDate(input.end_periode, 'akhir periode');
+  if (customStartIso && customEndIso && Date.parse(customEndIso) <= Date.parse(customStartIso)) {
+    throw new SubscriptionServiceError('Tanggal akhir periode harus lebih besar dari tanggal mulai.', 400);
+  }
+
+  const isFreeManual = input.mode === 'activate_manual' && Boolean(input.mark_as_free);
+  const unitPrice = input.mode === 'trial' || isFreeManual ? 0 : Math.round(tarif.price);
+  const subtotal = unitPrice * qty;
+  const totalAmount = subtotal;
+
+  let invoiceStatus: InvoiceStatus = 'paid';
+  let invoiceType: InvoiceType = input.mode === 'trial' ? 'trial' : 'initial';
+  let subStatus: SubscriptionStatus = 'active';
+  let startPeriode: string | null = customStartIso || nowIso;
+  let endPeriode: string | null = customEndIso;
+  let activatedAt: string | null = nowIso;
+  let paidAt: string | null = nowIso;
+  let midtransInfo: MidtransPaymentInfo | null = null;
+  let payment: PaymentPayload = {
+    provider: 'free',
+    client_key: null,
+    snap_js_url: midtransPub.snap_js_url,
+    snap_token: null,
+    redirect_url: null,
+  };
+
+  if (input.mode === 'trial') {
+    const trialDays = tarif.trial_days > 0 ? tarif.trial_days : 7;
+    const baseDate = new Date(Date.parse(startPeriode));
+    endPeriode = customEndIso || new Date(baseDate.getTime() + trialDays * 24 * 60 * 60 * 1000).toISOString();
+    subStatus = 'trial';
+    invoiceStatus = 'paid';
+  } else if (input.mode === 'activate_manual') {
+    const baseDate = new Date(Date.parse(startPeriode));
+    endPeriode = customEndIso || addBillingPeriod(baseDate, tarif.billed, qty).toISOString();
+    subStatus = 'active';
+    invoiceStatus = 'paid';
+  } else {
+    // invoice_midtrans
+    if (totalAmount === 0) {
+      const baseDate = new Date(Date.parse(startPeriode));
+      endPeriode = customEndIso || addBillingPeriod(baseDate, tarif.billed, qty).toISOString();
+      subStatus = 'active';
+      invoiceStatus = 'paid';
+    } else {
+      const snap = await createSnapTransaction({
+        orderId: invoiceNumber,
+        grossAmount: totalAmount,
+        item: {
+          id: tarif.id,
+          name: `${tarif.name} (${tarif.billed === 'yearly' ? 'Tahunan' : 'Bulanan'})`,
+          price: unitPrice,
+          quantity: qty,
+        },
+        customer: {
+          name: targetUser.name || targetUser.username || targetUser.email,
+          email: targetUser.email,
+          phone: notifyPhone,
+        },
+        expiryHours: config.subscription.invoiceExpiryHours,
+        finishUrl: `${config.subscription.appBaseUrl}/subscriptions/${subId}?invoice=${invId}`,
+      });
+
+      invoiceStatus = 'unpaid';
+      subStatus = 'pending_payment';
+      startPeriode = null;
+      endPeriode = null;
+      activatedAt = null;
+      paidAt = null;
+
+      midtransInfo = {
+        order_id: invoiceNumber,
+        snap_token: snap.token,
+        snap_redirect_url: snap.redirect_url,
+        transaction_id: null,
+        payment_type: null,
+        transaction_status: 'unpaid',
+        fraud_status: null,
+        settlement_time: null,
+        last_webhook_at: null,
+      };
+      payment = {
+        provider: 'midtrans',
+        client_key: midtransPub.client_key,
+        snap_js_url: midtransPub.snap_js_url,
+        snap_token: snap.token,
+        redirect_url: snap.redirect_url,
+      };
+    }
+  }
+
+  const subscription: SubscriptionRecord = {
+    id: subId,
+    user_id: targetUser.id,
+    nama_langganan: input.nama_langganan.trim(),
+    tarif_id: tarif.id,
+    tarif_snapshot: snapshot,
+    status: subStatus,
+    start_periode: startPeriode,
+    end_periode: endPeriode,
+    last_invoice_id: invId,
+    notify_phone: notifyPhone,
+    reminder_state: defaultReminderState(endPeriode),
+    activated_at: activatedAt,
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
+
+  const invoice: InvoiceRecord = {
+    id: invId,
+    invoice_number: invoiceNumber,
+    subscription_id: subId,
+    user_id: targetUser.id,
+    type: invoiceType,
+    tarif_id: tarif.id,
+    tarif_snapshot: snapshot,
+    qty,
+    unit_price: unitPrice,
+    subtotal,
+    discount_amount: 0,
+    voucher_code: null,
+    voucher_snapshot: null,
+    tax_amount: 0,
+    total_amount: totalAmount,
+    currency: tarif.unit || 'IDR',
+    status: invoiceStatus,
+    applied_start_periode: startPeriode,
+    applied_end_periode: endPeriode,
+    midtrans: midtransInfo,
+    issued_at: nowIso,
+    due_at: dueIso,
+    paid_at: paidAt,
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
+
+  const updates: Record<string, unknown> = {
+    [`${SUBSCRIPTIONS_PATH}/${subId}`]: subscription,
+    [`${USER_SUBSCRIPTIONS_PATH}/${targetUser.id}/${subId}`]: true,
+    [`${TARIF_SUBSCRIPTIONS_PATH}/${tarif.id}/${subId}`]: true,
+    [`${INVOICES_PATH}/${invId}`]: invoice,
+    [`${SUBSCRIPTION_INVOICES_PATH}/${subId}/${invId}`]: true,
+    [`${USER_INVOICES_PATH}/${targetUser.id}/${invId}`]: true,
+    [`${INVOICE_ORDER_ID_INDEX_PATH}/${sanitizeRtdbKey(invoiceNumber)}`]: invId,
+  };
+
+  await db.ref().update(updates);
+
+  logger.info(
+    {
+      adminId: actor.id,
+      targetUserId: targetUser.id,
+      subscriptionId: subId,
+      invoiceId: invId,
+      mode: input.mode,
+      status: subStatus,
+    },
+    'Super Admin created subscription for user'
+  );
+
+  if (notifyPhone && (subStatus === 'active' || subStatus === 'trial')) {
+    void sendSubscriptionWhatsAppNotice(
+      notifyPhone,
+      `Halo ${targetUser.name},\n\nAdmin telah mengaktifkan langganan *${subscription.nama_langganan}* (${tarif.name}).\nStatus: *${subStatus === 'trial' ? 'FREE TRIAL' : 'AKTIF'}*\nMasa berlaku: ${formatDateId(startPeriode)} s/d ${formatDateId(endPeriode)}.`
+    );
+  }
+
+  return { subscription, invoice, payment };
+}
+
+export async function adminUpdateSubscription(
+  id: string,
+  input: AdminUpdateSubscriptionInput,
+  actor: SubscriptionActor
+): Promise<SubscriptionRecord> {
+  if (!actor.isSuperAdmin) {
+    throw new SubscriptionServiceError('Hanya Super Admin yang dapat mengubah langganan user.', 403);
+  }
+
+  const db = requireDb();
+  const existing = await fetchSubscriptionRaw(id);
+  if (!existing) {
+    throw new SubscriptionServiceError('Langganan tidak ditemukan.', 404);
+  }
+
+  let nextTarifId = existing.tarif_id;
+  let nextSnapshot = existing.tarif_snapshot;
+  const updates: Record<string, unknown> = {};
+
+  if (input.tarif_id && input.tarif_id !== existing.tarif_id) {
+    const newTarif = await getTarifById(input.tarif_id, { includeInactive: true });
+    nextTarifId = newTarif.id;
+    nextSnapshot = buildTarifSnapshot(newTarif);
+    updates[`${TARIF_SUBSCRIPTIONS_PATH}/${existing.tarif_id}/${existing.id}`] = null;
+    updates[`${TARIF_SUBSCRIPTIONS_PATH}/${newTarif.id}/${existing.id}`] = true;
+  }
+
+  const nextStart =
+    input.start_periode !== undefined
+      ? parseOptionalIsoDate(input.start_periode, 'mulai periode')
+      : existing.start_periode;
+  const nextEnd =
+    input.end_periode !== undefined
+      ? parseOptionalIsoDate(input.end_periode, 'akhir periode')
+      : existing.end_periode;
+
+  if (nextStart && nextEnd && Date.parse(nextEnd) <= Date.parse(nextStart)) {
+    throw new SubscriptionServiceError('Tanggal akhir periode harus lebih besar dari tanggal mulai.', 400);
+  }
+
+  const nextStatus = input.status ?? existing.status;
+  const nowIso = new Date().toISOString();
+  const endChanged = nextEnd !== existing.end_periode;
+
+  const updated: SubscriptionRecord = {
+    ...existing,
+    nama_langganan:
+      input.nama_langganan !== undefined ? input.nama_langganan.trim() : existing.nama_langganan,
+    notify_phone:
+      input.notify_phone !== undefined
+        ? normalizeNotifyPhone(input.notify_phone)
+        : existing.notify_phone,
+    tarif_id: nextTarifId,
+    tarif_snapshot: nextSnapshot,
+    status: nextStatus,
+    start_periode: nextStart,
+    end_periode: nextEnd,
+    reminder_state: endChanged ? defaultReminderState(nextEnd) : existing.reminder_state,
+    activated_at:
+      existing.activated_at || (nextStatus === 'active' || nextStatus === 'trial' ? nowIso : null),
+    updated_at: nowIso,
+  };
+
+  updates[`${SUBSCRIPTIONS_PATH}/${existing.id}`] = updated;
+  await db.ref().update(updates);
+
+  logger.info(
+    { adminId: actor.id, subscriptionId: existing.id, userId: existing.user_id, status: nextStatus },
+    'Super Admin updated user subscription'
+  );
+
+  return updated;
+}
+
+export async function adminExtendSubscription(
+  id: string,
+  input: AdminExtendSubscriptionInput,
+  actor: SubscriptionActor
+): Promise<{ subscription: SubscriptionRecord; invoice: InvoiceRecord | null }> {
+  if (!actor.isSuperAdmin) {
+    throw new SubscriptionServiceError('Hanya Super Admin yang dapat memperpanjang langganan user.', 403);
+  }
+
+  const db = requireDb();
+  const existing = await fetchSubscriptionRaw(id);
+  if (!existing) {
+    throw new SubscriptionServiceError('Langganan tidak ditemukan.', 404);
+  }
+
+  const targetTarifId = input.tarif_id || existing.tarif_id;
+  const tarif = await getTarifById(targetTarifId, { includeInactive: true });
+  const snapshot = buildTarifSnapshot(tarif);
+
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const existingEndMs = existing.end_periode ? Date.parse(existing.end_periode) : 0;
+  const isStillActive =
+    (existing.status === 'active' || existing.status === 'trial') &&
+    !Number.isNaN(existingEndMs) &&
+    existingEndMs > now.getTime();
+
+  const baseDate = isStillActive ? new Date(existingEndMs) : now;
+  let newEndDate: Date;
+  let effectiveQty = 1;
+
+  if (input.days && input.days > 0) {
+    newEndDate = new Date(baseDate.getTime() + Math.floor(input.days) * 24 * 60 * 60 * 1000);
+    effectiveQty = 1;
+  } else {
+    effectiveQty = Math.max(1, Math.floor(input.qty || 1));
+    newEndDate = addBillingPeriod(baseDate, tarif.billed, effectiveQty);
+  }
+
+  const appliedStart = baseDate.toISOString();
+  const appliedEnd = newEndDate.toISOString();
+  const nextStart = isStillActive && existing.start_periode ? existing.start_periode : nowIso;
+
+  let createdInvoice: InvoiceRecord | null = null;
+  const updates: Record<string, unknown> = {};
+
+  if (input.create_invoice !== false) {
+    const invId = generateInvoiceId();
+    const invoiceNumber = generateInvoiceNumber(now);
+    const unitPrice = input.mark_as_free ? 0 : Math.round(tarif.price);
+    const subtotal = input.days && input.days > 0 && input.mark_as_free ? 0 : unitPrice * effectiveQty;
+
+    createdInvoice = {
+      id: invId,
+      invoice_number: invoiceNumber,
+      subscription_id: existing.id,
+      user_id: existing.user_id,
+      type: existing.activated_at ? 'renewal' : 'initial',
+      tarif_id: tarif.id,
+      tarif_snapshot: snapshot,
+      qty: effectiveQty,
+      unit_price: unitPrice,
+      subtotal,
+      discount_amount: 0,
+      voucher_code: null,
+      voucher_snapshot: null,
+      tax_amount: 0,
+      total_amount: subtotal,
+      currency: tarif.unit || 'IDR',
+      status: 'paid',
+      applied_start_periode: appliedStart,
+      applied_end_periode: appliedEnd,
+      midtrans: null,
+      issued_at: nowIso,
+      due_at: nowIso,
+      paid_at: nowIso,
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+
+    updates[`${INVOICES_PATH}/${invId}`] = createdInvoice;
+    updates[`${SUBSCRIPTION_INVOICES_PATH}/${existing.id}/${invId}`] = true;
+    updates[`${USER_INVOICES_PATH}/${existing.user_id}/${invId}`] = true;
+    updates[`${INVOICE_ORDER_ID_INDEX_PATH}/${sanitizeRtdbKey(invoiceNumber)}`] = invId;
+  }
+
+  if (tarif.id !== existing.tarif_id) {
+    updates[`${TARIF_SUBSCRIPTIONS_PATH}/${existing.tarif_id}/${existing.id}`] = null;
+    updates[`${TARIF_SUBSCRIPTIONS_PATH}/${tarif.id}/${existing.id}`] = true;
+  }
+
+  const updatedSub: SubscriptionRecord = {
+    ...existing,
+    tarif_id: tarif.id,
+    tarif_snapshot: snapshot,
+    status: 'active',
+    start_periode: nextStart,
+    end_periode: appliedEnd,
+    last_invoice_id: createdInvoice ? createdInvoice.id : existing.last_invoice_id,
+    reminder_state: defaultReminderState(appliedEnd),
+    activated_at: existing.activated_at || nowIso,
+    updated_at: nowIso,
+  };
+
+  updates[`${SUBSCRIPTIONS_PATH}/${existing.id}`] = updatedSub;
+  await db.ref().update(updates);
+
+  logger.info(
+    {
+      adminId: actor.id,
+      subscriptionId: existing.id,
+      userId: existing.user_id,
+      appliedEnd,
+      invoiceId: createdInvoice?.id ?? null,
+    },
+    'Super Admin extended user subscription'
+  );
+
+  if (updatedSub.notify_phone) {
+    void sendSubscriptionWhatsAppNotice(
+      updatedSub.notify_phone,
+      `Perpanjangan Langganan ✅\n\nAdmin telah memperpanjang langganan *${updatedSub.nama_langganan}* (${tarif.name}).\nMasa berlaku baru s/d: *${formatDateId(appliedEnd)}*.`
+    );
+  }
+
+  return { subscription: updatedSub, invoice: createdInvoice };
+}
+
+export async function adminChangeSubscriptionStatus(
+  id: string,
+  status: SubscriptionStatus,
+  options: { mark_pending_invoice_paid?: boolean },
+  actor: SubscriptionActor
+): Promise<SubscriptionRecord> {
+  if (!actor.isSuperAdmin) {
+    throw new SubscriptionServiceError('Hanya Super Admin yang dapat mengubah status langganan.', 403);
+  }
+
+  const db = requireDb();
+  const existing = await fetchSubscriptionRaw(id);
+  if (!existing) {
+    throw new SubscriptionServiceError('Langganan tidak ditemukan.', 404);
+  }
+
+  if (status === 'active' && options.mark_pending_invoice_paid && existing.last_invoice_id) {
+    const lastInv = await fetchInvoiceRaw(existing.last_invoice_id);
+    if (lastInv && (lastInv.status === 'unpaid' || lastInv.status === 'pending')) {
+      const res = await adminMarkInvoicePaid(lastInv.id, actor);
+      if (res.subscription) return res.subscription;
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  const updates: Record<string, unknown> = {
+    [`${SUBSCRIPTIONS_PATH}/${existing.id}/status`]: status,
+    [`${SUBSCRIPTIONS_PATH}/${existing.id}/updated_at`]: nowIso,
+  };
+
+  let nextActivatedAt = existing.activated_at;
+  if ((status === 'active' || status === 'trial') && !existing.activated_at) {
+    updates[`${SUBSCRIPTIONS_PATH}/${existing.id}/activated_at`] = nowIso;
+    nextActivatedAt = nowIso;
+  }
+
+  const cancelledInvIds: string[] = [];
+  if (status === 'cancelled') {
+    const invoices = await fetchInvoicesForSubscription(existing.id);
+    for (const inv of invoices) {
+      if (inv.status === 'unpaid' || inv.status === 'pending') {
+        updates[`${INVOICES_PATH}/${inv.id}/status`] = 'cancelled';
+        updates[`${INVOICES_PATH}/${inv.id}/updated_at`] = nowIso;
+        cancelledInvIds.push(inv.id);
+        if (inv.midtrans?.order_id) {
+          void cancelMidtransTransaction(inv.midtrans.order_id);
+        }
+      }
+    }
+  }
+
+  await db.ref().update(updates);
+  for (const invId of cancelledInvIds) {
+    await releaseVoucherUsageByInvoice(invId, 'cancelled');
+  }
+
+  logger.info(
+    { adminId: actor.id, subscriptionId: existing.id, from: existing.status, to: status },
+    'Super Admin changed subscription status'
+  );
+
+  return {
+    ...existing,
+    status,
+    activated_at: nextActivatedAt,
+    updated_at: nowIso,
+  };
+}
+
+export async function adminMarkInvoicePaid(
+  invoiceId: string,
+  actor: SubscriptionActor
+): Promise<{ invoice: InvoiceRecord; subscription: SubscriptionRecord | null }> {
+  if (!actor.isSuperAdmin) {
+    throw new SubscriptionServiceError('Hanya Super Admin yang dapat menandai invoice lunas secara manual.', 403);
+  }
+
+  return await withInvoiceLock(invoiceId, async () => {
+    const db = requireDb();
+    const invoice = await fetchInvoiceRaw(invoiceId);
+    if (!invoice) {
+      throw new SubscriptionServiceError('Invoice tidak ditemukan.', 404);
+    }
+    if (invoice.status === 'paid') {
+      const sub = await fetchSubscriptionRaw(invoice.subscription_id);
+      return { invoice, subscription: sub };
+    }
+    if (invoice.status === 'cancelled' || invoice.status === 'refunded') {
+      throw new SubscriptionServiceError(
+        `Invoice berstatus "${invoice.status}" tidak dapat ditandai lunas.`,
+        400
+      );
+    }
+
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const subscription = await fetchSubscriptionRaw(invoice.subscription_id);
+
+    let updatedSub: SubscriptionRecord | null = null;
+    let appliedStart = nowIso;
+    let appliedEnd = addBillingPeriod(now, invoice.tarif_snapshot.billed, invoice.qty).toISOString();
+
+    const updates: Record<string, unknown> = {};
+
+    if (subscription) {
+      const existingEndMs = subscription.end_periode ? Date.parse(subscription.end_periode) : 0;
+      const isStillActive =
+        (subscription.status === 'active' || subscription.status === 'trial') &&
+        !Number.isNaN(existingEndMs) &&
+        existingEndMs > now.getTime();
+
+      const baseDate = isStillActive ? new Date(existingEndMs) : now;
+      appliedStart = isStillActive ? new Date(existingEndMs).toISOString() : nowIso;
+      appliedEnd = addBillingPeriod(baseDate, invoice.tarif_snapshot.billed, invoice.qty).toISOString();
+      const nextStartPeriode =
+        isStillActive && subscription.start_periode ? subscription.start_periode : nowIso;
+
+      updatedSub = {
+        ...subscription,
+        tarif_id: invoice.tarif_id,
+        tarif_snapshot: invoice.tarif_snapshot,
+        status: 'active',
+        start_periode: nextStartPeriode,
+        end_periode: appliedEnd,
+        last_invoice_id: invoice.id,
+        reminder_state: defaultReminderState(appliedEnd),
+        activated_at: subscription.activated_at || nowIso,
+        updated_at: nowIso,
+      };
+
+      updates[`${SUBSCRIPTIONS_PATH}/${subscription.id}`] = updatedSub;
+      updates[`${TARIF_SUBSCRIPTIONS_PATH}/${invoice.tarif_id}/${subscription.id}`] = true;
+    }
+
+    const paidInvoice: InvoiceRecord = {
+      ...invoice,
+      status: 'paid',
+      applied_start_periode: appliedStart,
+      applied_end_periode: appliedEnd,
+      paid_at: nowIso,
+      updated_at: nowIso,
+    };
+
+    updates[`${INVOICES_PATH}/${invoice.id}`] = paidInvoice;
+    await db.ref().update(updates);
+    await redeemVoucherUsageByInvoice(invoice.id);
+
+    if (invoice.midtrans?.order_id) {
+      void cancelMidtransTransaction(invoice.midtrans.order_id);
+    }
+
+    logger.info(
+      { adminId: actor.id, invoiceId: invoice.id, subscriptionId: subscription?.id },
+      'Super Admin manually marked invoice as paid'
+    );
+
+    if (updatedSub?.notify_phone) {
+      const periodLabel =
+        invoice.tarif_snapshot.billed === 'yearly'
+          ? `${invoice.qty} tahun`
+          : `${invoice.qty} bulan`;
+      void sendSubscriptionWhatsAppNotice(
+        updatedSub.notify_phone,
+        `Pembayaran *DIKONFIRMASI ADMIN*! ✅\n\nLangganan: *${updatedSub.nama_langganan}*\nPaket: ${invoice.tarif_snapshot.name} (${periodLabel})\nNo. Invoice: ${invoice.invoice_number}\nStatus: *AKTIF*\nMasa Berlaku: ${formatDateId(updatedSub.start_periode)} s/d ${formatDateId(updatedSub.end_periode)}`
+      );
+    }
+
+    return { invoice: paidInvoice, subscription: updatedSub };
+  });
+}
+
+export async function adminDeleteSubscription(
+  id: string,
+  options: { force?: boolean },
+  actor: SubscriptionActor
+): Promise<{ deleted_id: string; deleted_invoices: number }> {
+  if (!actor.isSuperAdmin) {
+    throw new SubscriptionServiceError('Hanya Super Admin yang dapat menghapus langganan.', 403);
+  }
+
+  const db = requireDb();
+  const existing = await fetchSubscriptionRaw(id);
+  if (!existing) {
+    throw new SubscriptionServiceError('Langganan tidak ditemukan.', 404);
+  }
+
+  if (
+    !options.force &&
+    (existing.status === 'active' || existing.status === 'trial' || existing.status === 'suspended')
+  ) {
+    throw new SubscriptionServiceError(
+      `Langganan berstatus "${existing.status}" tidak dapat dihapus langsung. Ubah status atau gunakan konfirmasi hapus paksa.`,
+      409
+    );
+  }
+
+  const invoices = await fetchInvoicesForSubscription(existing.id);
+  const updates: Record<string, unknown> = {
+    [`${SUBSCRIPTIONS_PATH}/${existing.id}`]: null,
+    [`${USER_SUBSCRIPTIONS_PATH}/${existing.user_id}/${existing.id}`]: null,
+    [`${TARIF_SUBSCRIPTIONS_PATH}/${existing.tarif_id}/${existing.id}`]: null,
+    [`${SUBSCRIPTION_INVOICES_PATH}/${existing.id}`]: null,
+  };
+
+  for (const inv of invoices) {
+    if (inv.status === 'unpaid' || inv.status === 'pending') {
+      await releaseVoucherUsageByInvoice(inv.id, 'cancelled');
+      if (inv.midtrans?.order_id) {
+        void cancelMidtransTransaction(inv.midtrans.order_id);
+      }
+    }
+    updates[`${INVOICES_PATH}/${inv.id}`] = null;
+    updates[`${USER_INVOICES_PATH}/${inv.user_id}/${inv.id}`] = null;
+    if (inv.invoice_number) {
+      updates[`${INVOICE_ORDER_ID_INDEX_PATH}/${sanitizeRtdbKey(inv.invoice_number)}`] = null;
+    }
+    if (inv.midtrans?.order_id && inv.midtrans.order_id !== inv.invoice_number) {
+      updates[`${INVOICE_ORDER_ID_INDEX_PATH}/${sanitizeRtdbKey(inv.midtrans.order_id)}`] = null;
+    }
+  }
+
+  await db.ref().update(updates);
+
+  logger.info(
+    { adminId: actor.id, subscriptionId: existing.id, userId: existing.user_id, deletedInvoices: invoices.length },
+    'Super Admin deleted subscription'
+  );
+
+  return { deleted_id: existing.id, deleted_invoices: invoices.length };
 }

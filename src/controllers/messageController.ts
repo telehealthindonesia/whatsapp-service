@@ -7,7 +7,11 @@ import { resolveRequestUserId } from '../middlewares/auth.js';
 import { isAdminRole } from '../services/dashboardAuth.js';
 import { listContacts, type ContactRecord } from '../services/contactService.js';
 import { assertSafeExternalUrl } from '../utils/urlSecurity.js';
-import { assertAndConsumeMessageQuota } from '../services/quotaService.js';
+import {
+  assertActiveSubscriptionForSession,
+  assertAndConsumeMessageQuota,
+} from '../services/quotaService.js';
+import { resolveSessionForUser } from '../services/waSessionService.js';
 import {
   attachJobId,
   createOutboundMessage,
@@ -17,12 +21,15 @@ import {
   markMessageSent,
 } from '../services/firebaseDb.js';
 
-function ensureUserWhatsAppPaired(ownerUserId: string, res: Response): boolean {
-  if (!whatsAppCore.isReady(ownerUserId)) {
+function ensureSessionWhatsAppPaired(
+  sessionKey: string,
+  sessionName: string,
+  res: Response
+): boolean {
+  if (!whatsAppCore.isReady(sessionKey)) {
     res.status(403).json({
       success: false,
-      message:
-        'WhatsApp milik akun Anda belum terhubung/dipairing. Pengiriman pesan melalui API hanya diperbolehkan menggunakan nomor WhatsApp yang sudah Anda pairing sendiri.',
+      message: `Sesi WhatsApp "${sessionName}" belum terhubung/dipairing. Silakan pairing sesi tersebut terlebih dahulu di halaman Dashboard.`,
     });
     return false;
   }
@@ -33,7 +40,10 @@ function renderBroadcastTemplate(template: string, contact: ContactRecord): stri
   return template
     .replace(/\{\{\s*name\s*\}\}/gi, contact.name || '')
     .replace(/\{\{\s*phone\s*\}\}/gi, contact.phone || '')
-    .replace(/\{\{\s*email\s*\}\}/gi, contact.email || '');
+    .replace(/\{\{\s*email\s*\}\}/gi, contact.email || '')
+    .replace(/\{\{\s*company\s*\}\}/gi, contact.company || '')
+    .replace(/\{\{\s*city\s*\}\}/gi, contact.city || '')
+    .replace(/\{\{\s*notes\s*\}\}/gi, contact.notes || '');
 }
 
 export class MessageController {
@@ -43,13 +53,20 @@ export class MessageController {
       const schema = z.object({
         to: z.string().min(5, 'Recipient phone number or JID is required'),
         message: z.string().min(1, 'Message text cannot be empty'),
+        sessionId: z.string().trim().optional(),
+        session_id: z.string().trim().optional(),
         delayMs: z.number().optional(),
         immediate: z.boolean().optional(),
       });
 
       const body = schema.parse(req.body);
+      const { session: waSession, sessionKey, slotIndex } = await resolveSessionForUser(
+        ownerUserId,
+        body.sessionId || body.session_id
+      );
 
-      if (!ensureUserWhatsAppPaired(ownerUserId, res)) {
+      await assertActiveSubscriptionForSession(ownerUserId, slotIndex);
+      if (!ensureSessionWhatsAppPaired(sessionKey, waSession.name, res)) {
         return;
       }
 
@@ -67,7 +84,7 @@ export class MessageController {
         });
         try {
           const sent = await whatsAppCore.sendRawMessage(
-            ownerUserId,
+            sessionKey,
             jid,
             { text: body.message },
             { delayMs: body.delayMs }
@@ -79,6 +96,7 @@ export class MessageController {
             data: sent,
             dbMessageId,
             userId: ownerUserId,
+            sessionId: waSession.id,
           });
         } catch (err: any) {
           await markMessageFailed(dbMessageId, err?.message || 'Failed to send message');
@@ -97,6 +115,7 @@ export class MessageController {
 
       const job = await messageQueue.add('send-text', {
         userId: ownerUserId,
+        sessionKey,
         dbMessageId,
         type: 'text',
         to: jid,
@@ -113,6 +132,7 @@ export class MessageController {
           jobId: job.id,
           dbMessageId,
           userId: ownerUserId,
+          sessionId: waSession.id,
           to: jid,
         },
       });
@@ -127,6 +147,8 @@ export class MessageController {
       const schema = z.object({
         to: z.string().min(5, 'Recipient phone number or JID is required'),
         type: z.enum(['image', 'document', 'video', 'audio']).default('image'),
+        sessionId: z.string().trim().optional(),
+        session_id: z.string().trim().optional(),
         mediaUrl: z.string().url().optional(),
         caption: z.string().optional(),
         filename: z.string().optional(),
@@ -135,8 +157,13 @@ export class MessageController {
       });
 
       const body = schema.parse(req.body);
+      const { session: waSession, sessionKey, slotIndex } = await resolveSessionForUser(
+        ownerUserId,
+        body.sessionId || body.session_id
+      );
 
-      if (!ensureUserWhatsAppPaired(ownerUserId, res)) {
+      await assertActiveSubscriptionForSession(ownerUserId, slotIndex);
+      if (!ensureSessionWhatsAppPaired(sessionKey, waSession.name, res)) {
         return;
       }
 
@@ -170,6 +197,7 @@ export class MessageController {
 
       const job = await messageQueue.add('send-media', {
         userId: ownerUserId,
+        sessionKey,
         dbMessageId,
         type: body.type,
         to: jid,
@@ -206,14 +234,21 @@ export class MessageController {
         to: z.string().min(5, 'Recipient phone number or JID is required'),
         latitude: z.number(),
         longitude: z.number(),
+        sessionId: z.string().trim().optional(),
+        session_id: z.string().trim().optional(),
         name: z.string().optional(),
         address: z.string().optional(),
         delayMs: z.number().optional(),
       });
 
       const body = schema.parse(req.body);
+      const { session: waSession, sessionKey, slotIndex } = await resolveSessionForUser(
+        ownerUserId,
+        body.sessionId || body.session_id
+      );
 
-      if (!ensureUserWhatsAppPaired(ownerUserId, res)) {
+      await assertActiveSubscriptionForSession(ownerUserId, slotIndex);
+      if (!ensureSessionWhatsAppPaired(sessionKey, waSession.name, res)) {
         return;
       }
 
@@ -231,6 +266,7 @@ export class MessageController {
 
       const job = await messageQueue.add('send-location', {
         userId: ownerUserId,
+        sessionKey,
         dbMessageId,
         type: 'location',
         to: jid,
@@ -312,9 +348,14 @@ export class MessageController {
       const schema = z
         .object({
           template: z.string().trim().min(1, 'Isi pesan template wajib diisi').max(4096),
+          sessionId: z.string().trim().optional(),
+          session_id: z.string().trim().optional(),
           tag: z.string().trim().optional(),
+          groupId: z.string().trim().optional(),
+          groupIds: z.array(z.string().trim().min(1)).optional(),
           contactIds: z.array(z.string().trim().min(1)).optional(),
           allContacts: z.boolean().optional(),
+          includeUnsubscribed: z.boolean().optional(),
           scheduledAt: z
             .string()
             .trim()
@@ -329,33 +370,72 @@ export class MessageController {
           (data) =>
             Boolean(data.allContacts) ||
             Boolean(data.tag && data.tag.length > 0) ||
+            Boolean(data.groupId && data.groupId.length > 0) ||
+            Boolean(data.groupIds && data.groupIds.length > 0) ||
             Boolean(data.contactIds && data.contactIds.length > 0),
-          { message: 'Pilih target broadcast: tag, contactIds, atau allContacts: true.' }
+          { message: 'Pilih target broadcast: groupIds, groupId, tag, contactIds, atau allContacts: true.' }
         );
 
       const body = schema.parse(req.body);
+      const { session: waSession, sessionKey, slotIndex } = await resolveSessionForUser(
+        ownerUserId,
+        body.sessionId || body.session_id
+      );
 
-      if (!ensureUserWhatsAppPaired(ownerUserId, res)) {
+      await assertActiveSubscriptionForSession(ownerUserId, slotIndex);
+      if (!ensureSessionWhatsAppPaired(sessionKey, waSession.name, res)) {
         return;
       }
 
-      let recipients: ContactRecord[];
-      if (body.tag) {
-        recipients = await listContacts(ownerUserId, undefined, body.tag);
+      const allUserContacts = await listContacts(ownerUserId);
+      let matched: ContactRecord[];
+
+      const targetGroupIds = new Set<string>();
+      if (body.groupId) targetGroupIds.add(body.groupId);
+      if (body.groupIds) {
+        for (const gid of body.groupIds) targetGroupIds.add(gid);
+      }
+
+      if (body.contactIds && body.contactIds.length > 0) {
+        const wanted = new Set(body.contactIds);
+        matched = allUserContacts.filter((c) => wanted.has(c.id));
+      } else if (targetGroupIds.size > 0) {
+        const tagFilter = body.tag?.toLowerCase() || '';
+        matched = allUserContacts.filter((c) => {
+          const inGroup = c.group_ids.some((gid) => targetGroupIds.has(gid));
+          if (!inGroup) return false;
+          if (tagFilter && !c.tags.includes(tagFilter)) return false;
+          return true;
+        });
+      } else if (body.tag) {
+        const tagFilter = body.tag.toLowerCase();
+        matched = allUserContacts.filter((c) => c.tags.includes(tagFilter));
       } else {
-        const all = await listContacts(ownerUserId);
-        if (body.contactIds && body.contactIds.length > 0) {
-          const wanted = new Set(body.contactIds);
-          recipients = all.filter((c) => wanted.has(c.id));
-        } else {
-          recipients = all;
+        matched = allUserContacts;
+      }
+
+      // Deduplikasi berdasarkan nomor telepon & lewati contact opt-out (DND) kecuali diminta eksplisit
+      const seenPhones = new Set<string>();
+      let skippedUnsubscribed = 0;
+      const recipients: ContactRecord[] = [];
+
+      for (const c of matched) {
+        if (!body.includeUnsubscribed && c.is_unsubscribed) {
+          skippedUnsubscribed++;
+          continue;
         }
+        if (seenPhones.has(c.phone)) continue;
+        seenPhones.add(c.phone);
+        recipients.push(c);
       }
 
       if (recipients.length === 0) {
         res.status(400).json({
           success: false,
-          message: 'Tidak ada contact yang cocok dengan target broadcast.',
+          message:
+            skippedUnsubscribed > 0
+              ? `Semua contact target (${skippedUnsubscribed}) berstatus Opt-out (DND) sehingga tidak ada penerima aktif.`
+              : 'Tidak ada contact yang cocok dengan target broadcast.',
         });
         return;
       }
@@ -382,6 +462,7 @@ export class MessageController {
           'broadcast-text',
           {
             userId: ownerUserId,
+            sessionKey,
             dbMessageId,
             type: 'text',
             to: jid,
@@ -395,15 +476,19 @@ export class MessageController {
         if (job.id) jobIds.push(String(job.id));
       }
 
+      const skippedNote =
+        skippedUnsubscribed > 0 ? ` (${skippedUnsubscribed} contact Opt-out dilewati)` : '';
+
       res.json({
         success: true,
         message:
           queueDelayMs > 0
-            ? `Broadcast ke ${recipients.length} contact dijadwalkan pada ${new Date(scheduledMs!).toISOString()}.`
-            : `Broadcast ke ${recipients.length} contact berhasil dimasukkan ke antrean.`,
+            ? `Broadcast ke ${recipients.length} contact dijadwalkan pada ${new Date(scheduledMs!).toISOString()}${skippedNote}.`
+            : `Broadcast ke ${recipients.length} contact berhasil dimasukkan ke antrean${skippedNote}.`,
         data: {
           userId: ownerUserId,
           totalRecipients: recipients.length,
+          skippedUnsubscribed,
           scheduledAt: scheduledMs ? new Date(scheduledMs).toISOString() : null,
           delayBeforeStartMs: queueDelayMs,
           jobIds,

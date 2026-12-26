@@ -1,7 +1,12 @@
 import { config } from '../config/env.js';
 import { getFirebaseDatabase } from './firebaseDb.js';
-import { hasUserClaimedTrial, listSubscriptions } from './subscriptionService.js';
+import {
+  hasUserActiveSubscription,
+  hasUserClaimedTrial,
+  listSubscriptions,
+} from './subscriptionService.js';
 import { listApiKeys } from './apiKeyService.js';
+import { listUserWaSessions } from './waSessionService.js';
 import { whatsAppCore } from '../core/baileys.js';
 import type { TarifLimits } from './tarifService.js';
 import { logger } from '../utils/logger.js';
@@ -29,10 +34,12 @@ export interface UserQuotaSummary {
   limits: TarifLimits;
   usage: {
     active_sessions: number;
+    session_slots: number;
     messages_this_month: number;
     active_api_keys: number;
   };
   remaining: {
+    sessions: number | null;
     messages_this_month: number | null;
     api_keys: number | null;
   };
@@ -63,6 +70,27 @@ function isBypassUser(userId: string): boolean {
   return userId === 'super_admin' || userId === 'bootstrap_admin';
 }
 
+export async function hasActiveSubscriptionForUser(user: {
+  id: string;
+  role?: string | null;
+}): Promise<boolean> {
+  if (!config.subscription.enforcementEnabled || !getFirebaseDatabase()) {
+    return true;
+  }
+  if (user.role === 'super_admin' || isBypassUser(user.id)) {
+    return true;
+  }
+  try {
+    return await hasUserActiveSubscription(user.id);
+  } catch (error) {
+    logger.warn(
+      { userId: user.id, error: error instanceof Error ? error.message : error },
+      'Failed to check active subscription for user'
+    );
+    return false;
+  }
+}
+
 function aggregateLimits(list: TarifLimits[]): TarifLimits {
   if (list.length === 0) {
     return {
@@ -70,12 +98,16 @@ function aggregateLimits(list: TarifLimits[]): TarifLimits {
       max_messages_per_month: 0,
       max_api_keys: 0,
       allow_broadcast: false,
+      max_contacts: 0,
+      max_contact_groups: 0,
     };
   }
 
   let maxSessions: number | null = 0;
   let maxMessages: number | null = 0;
   let maxApiKeys: number | null = 0;
+  let maxContacts: number | null = 0;
+  let maxContactGroups: number | null = 0;
   let allowBroadcast = false;
 
   for (const item of list) {
@@ -91,6 +123,14 @@ function aggregateLimits(list: TarifLimits[]): TarifLimits {
       if (item.max_api_keys === null) maxApiKeys = null;
       else maxApiKeys += item.max_api_keys;
     }
+    if (maxContacts !== null) {
+      if (item.max_contacts === null || item.max_contacts === undefined) maxContacts = null;
+      else maxContacts += item.max_contacts;
+    }
+    if (maxContactGroups !== null) {
+      if (item.max_contact_groups === null || item.max_contact_groups === undefined) maxContactGroups = null;
+      else maxContactGroups += item.max_contact_groups;
+    }
     if (item.allow_broadcast) {
       allowBroadcast = true;
     }
@@ -101,6 +141,8 @@ function aggregateLimits(list: TarifLimits[]): TarifLimits {
     max_messages_per_month: maxMessages,
     max_api_keys: maxApiKeys,
     allow_broadcast: allowBroadcast,
+    max_contacts: maxContacts,
+    max_contact_groups: maxContactGroups,
   };
 }
 
@@ -156,12 +198,20 @@ async function incrementMonthlyMessagesSent(
 const TRIAL_MAX_MESSAGES = 100;
 const TRIAL_MAX_API_KEYS = 1;
 const TRIAL_MAX_SESSIONS = 1;
+const TRIAL_MAX_CONTACTS = 200;
+const TRIAL_MAX_CONTACT_GROUPS = 5;
 
 function getEffectiveLimitsForSubscription(
   limits: TarifLimits,
   isTrial: boolean
 ): TarifLimits {
-  if (!isTrial) return limits;
+  if (!isTrial) {
+    return {
+      ...limits,
+      max_contacts: limits.max_contacts ?? null,
+      max_contact_groups: limits.max_contact_groups ?? null,
+    };
+  }
   return {
     max_sessions:
       limits.max_sessions === null
@@ -176,6 +226,14 @@ function getEffectiveLimitsForSubscription(
         ? TRIAL_MAX_API_KEYS
         : Math.min(limits.max_api_keys, TRIAL_MAX_API_KEYS),
     allow_broadcast: false,
+    max_contacts:
+      limits.max_contacts === null || limits.max_contacts === undefined
+        ? TRIAL_MAX_CONTACTS
+        : Math.min(limits.max_contacts, TRIAL_MAX_CONTACTS),
+    max_contact_groups:
+      limits.max_contact_groups === null || limits.max_contact_groups === undefined
+        ? TRIAL_MAX_CONTACT_GROUPS
+        : Math.min(limits.max_contact_groups, TRIAL_MAX_CONTACT_GROUPS),
   };
 }
 
@@ -185,7 +243,7 @@ export async function getUserQuotaSummary(userId: string): Promise<UserQuotaSumm
   const monthKey = getCurrentMonthKey();
   const db = getFirebaseDatabase();
 
-  const [messagesThisMonth, activeApiKeysCount, claimedTrial] = await Promise.all([
+  const [messagesThisMonth, activeApiKeysCount, claimedTrial, userSessions] = await Promise.all([
     getMonthlyMessagesSent(userId, monthKey),
     db
       ? listApiKeys({ status: 'active', userId })
@@ -193,9 +251,16 @@ export async function getUserQuotaSummary(userId: string): Promise<UserQuotaSumm
           .catch(() => 0)
       : Promise.resolve(0),
     db && !bypass ? hasUserClaimedTrial(userId).catch(() => false) : Promise.resolve(false),
+    listUserWaSessions(userId).catch(() => []),
   ]);
 
-  const activeSessions = whatsAppCore.isReady(userId) ? 1 : 0;
+  const sessionSlots = userSessions.length > 0 ? userSessions.length : 1;
+  const activeSessions =
+    userSessions.length > 0
+      ? userSessions.filter((s) => whatsAppCore.isReady(s.session_key)).length
+      : whatsAppCore.isReady(userId)
+        ? 1
+        : 0;
 
   if (bypass || !db) {
     return {
@@ -212,13 +277,17 @@ export async function getUserQuotaSummary(userId: string): Promise<UserQuotaSumm
         max_messages_per_month: null,
         max_api_keys: null,
         allow_broadcast: true,
+        max_contacts: null,
+        max_contact_groups: null,
       },
       usage: {
         active_sessions: activeSessions,
+        session_slots: sessionSlots,
         messages_this_month: messagesThisMonth,
         active_api_keys: activeApiKeysCount,
       },
       remaining: {
+        sessions: null,
         messages_this_month: null,
         api_keys: null,
       },
@@ -246,6 +315,8 @@ export async function getUserQuotaSummary(userId: string): Promise<UserQuotaSumm
       getEffectiveLimitsForSubscription(s.tarif_snapshot.limits, s.status === 'trial')
     )
   );
+  const remainingSessions =
+    limits.max_sessions === null ? null : Math.max(0, limits.max_sessions - sessionSlots);
   const remainingMessages =
     limits.max_messages_per_month === null
       ? null
@@ -269,17 +340,22 @@ export async function getUserQuotaSummary(userId: string): Promise<UserQuotaSumm
     limits,
     usage: {
       active_sessions: activeSessions,
+      session_slots: sessionSlots,
       messages_this_month: messagesThisMonth,
       active_api_keys: activeApiKeysCount,
     },
     remaining: {
+      sessions: remainingSessions,
       messages_this_month: remainingMessages,
       api_keys: remainingApiKeys,
     },
   };
 }
 
-export async function assertActiveSubscriptionForSession(userId: string): Promise<void> {
+export async function assertActiveSubscriptionForSession(
+  userId: string,
+  slotIndex = 0
+): Promise<void> {
   if (!config.subscription.enforcementEnabled || isBypassUser(userId) || !getFirebaseDatabase()) {
     return;
   }
@@ -298,6 +374,66 @@ export async function assertActiveSubscriptionForSession(userId: string): Promis
       'Paket langganan Anda tidak memiliki kuota sesi WhatsApp aktif.',
       403,
       { code: 'SESSION_LIMIT_REACHED' }
+    );
+  }
+
+  if (summary.limits.max_sessions !== null && slotIndex >= summary.limits.max_sessions) {
+    throw new QuotaError(
+      `Sesi ini melebihi batas kuota paket aktif Anda (${summary.limits.max_sessions} sesi). Hapus sesi berlebih atau upgrade paket di menu Langganan Saya.`,
+      403,
+      {
+        code: 'SESSION_LIMIT_REACHED',
+        used: summary.usage.session_slots,
+        limit: summary.limits.max_sessions,
+      }
+    );
+  }
+}
+
+const MAX_UNLIMITED_SESSIONS_SAFETY_CAP = Math.max(
+  5,
+  parseInt(process.env.MAX_UNLIMITED_SESSIONS_PER_USER || '50', 10) || 50
+);
+
+export async function assertCanCreateSessionSlot(userId: string): Promise<void> {
+  if (isBypassUser(userId)) {
+    return;
+  }
+
+  const summary = await getUserQuotaSummary(userId);
+
+  if (config.subscription.enforcementEnabled && getFirebaseDatabase()) {
+    if (!summary.has_active_subscription) {
+      throw new QuotaError(
+        'Anda belum memiliki langganan aktif. Aktifkan paket terlebih dahulu di menu Langganan Saya sebelum menambah sesi WhatsApp.',
+        403,
+        { code: 'NO_ACTIVE_SUBSCRIPTION' }
+      );
+    }
+
+    const limit = summary.limits.max_sessions;
+    if (limit !== null && summary.usage.session_slots >= limit) {
+      throw new QuotaError(
+        `Batas maksimal slot sesi WhatsApp tercapai (${summary.usage.session_slots}/${limit}). Hapus sesi lama atau upgrade paket Anda.`,
+        403,
+        {
+          code: 'SESSION_LIMIT_REACHED',
+          used: summary.usage.session_slots,
+          limit,
+        }
+      );
+    }
+  }
+
+  if (summary.usage.session_slots >= MAX_UNLIMITED_SESSIONS_SAFETY_CAP) {
+    throw new QuotaError(
+      `Batas keamanan sistem maksimal ${MAX_UNLIMITED_SESSIONS_SAFETY_CAP} sesi per akun telah tercapai. Hubungi administrator jika memerlukan kapasitas lebih besar.`,
+      403,
+      {
+        code: 'SESSION_SAFETY_CAP_REACHED',
+        used: summary.usage.session_slots,
+        limit: MAX_UNLIMITED_SESSIONS_SAFETY_CAP,
+      }
     );
   }
 }
@@ -381,4 +517,70 @@ export async function assertAndConsumeMessageQuota(
   }
 
   await incrementMonthlyMessagesSent(userId, monthKey, safeCount);
+}
+
+export async function assertCanCreateContacts(
+  userId: string,
+  currentCount: number,
+  addingCount = 1
+): Promise<void> {
+  if (!config.subscription.enforcementEnabled || isBypassUser(userId) || !getFirebaseDatabase()) {
+    return;
+  }
+
+  const summary = await getUserQuotaSummary(userId);
+  if (!summary.has_active_subscription) {
+    throw new QuotaError(
+      'Anda belum memiliki langganan aktif. Aktifkan paket di menu Langganan Saya sebelum menambahkan contact.',
+      403,
+      { code: 'NO_ACTIVE_SUBSCRIPTION' }
+    );
+  }
+
+  const limit = summary.limits.max_contacts ?? null;
+  if (limit !== null && currentCount + addingCount > limit) {
+    throw new QuotaError(
+      `Batas maksimal contact paket Anda tercapai (${currentCount}/${limit}). Hapus contact lama atau upgrade paket Anda.`,
+      403,
+      {
+        code: 'CONTACT_LIMIT_REACHED',
+        used: currentCount,
+        limit,
+        requested: addingCount,
+      }
+    );
+  }
+}
+
+export async function assertCanCreateContactGroup(
+  userId: string,
+  currentCount: number,
+  addingCount = 1
+): Promise<void> {
+  if (!config.subscription.enforcementEnabled || isBypassUser(userId) || !getFirebaseDatabase()) {
+    return;
+  }
+
+  const summary = await getUserQuotaSummary(userId);
+  if (!summary.has_active_subscription) {
+    throw new QuotaError(
+      'Anda belum memiliki langganan aktif. Aktifkan paket di menu Langganan Saya sebelum membuat grup contact.',
+      403,
+      { code: 'NO_ACTIVE_SUBSCRIPTION' }
+    );
+  }
+
+  const limit = summary.limits.max_contact_groups ?? null;
+  if (limit !== null && currentCount + addingCount > limit) {
+    throw new QuotaError(
+      `Batas maksimal grup contact paket Anda tercapai (${currentCount}/${limit}). Hapus grup lama atau upgrade paket Anda.`,
+      403,
+      {
+        code: 'CONTACT_GROUP_LIMIT_REACHED',
+        used: currentCount,
+        limit,
+        requested: addingCount,
+      }
+    );
+  }
 }

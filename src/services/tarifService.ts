@@ -12,6 +12,8 @@ export interface TarifLimits {
   max_messages_per_month: number | null;
   max_api_keys: number | null;
   allow_broadcast: boolean;
+  max_contacts?: number | null;
+  max_contact_groups?: number | null;
 }
 
 export interface TarifAppRecord {
@@ -145,10 +147,16 @@ function normalizeLimits(
     max_messages_per_month: null,
     max_api_keys: null,
     allow_broadcast: true,
+    max_contacts: null,
+    max_contact_groups: null,
   };
 
   if (!input) {
-    return { ...base };
+    return {
+      ...base,
+      max_contacts: base.max_contacts ?? null,
+      max_contact_groups: base.max_contact_groups ?? null,
+    };
   }
 
   return {
@@ -162,6 +170,14 @@ function normalizeLimits(
       input.max_api_keys !== undefined ? normalizeLimitNumber(input.max_api_keys) : base.max_api_keys,
     allow_broadcast:
       input.allow_broadcast !== undefined ? Boolean(input.allow_broadcast) : base.allow_broadcast,
+    max_contacts:
+      input.max_contacts !== undefined
+        ? normalizeLimitNumber(input.max_contacts)
+        : (base.max_contacts ?? null),
+    max_contact_groups:
+      input.max_contact_groups !== undefined
+        ? normalizeLimitNumber(input.max_contact_groups)
+        : (base.max_contact_groups ?? null),
   };
 }
 

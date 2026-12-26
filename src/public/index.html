@@ -210,6 +210,76 @@
       white-space: pre-wrap;
       word-break: break-all;
     }
+
+    .session-selector-box {
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+    }
+    .session-selector-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .session-quota-pill {
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: #6ee7b7;
+    }
+    .session-quota-pill.full {
+      background: rgba(245, 158, 11, 0.14);
+      border-color: rgba(245, 158, 11, 0.35);
+      color: #fcd34d;
+    }
+    .session-select-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .session-select-row select {
+      flex: 1;
+      min-width: 180px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #f8fafc;
+      border-radius: 9px;
+      padding: 8px 10px;
+      font-family: inherit;
+      font-size: 13px;
+      outline: none;
+    }
+    .session-mini-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+    .session-mini-actions button {
+      padding: 5px 10px;
+      font-size: 11.5px;
+      border-radius: 8px;
+    }
+    .form-group select {
+      width: 100%;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #f8fafc;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-family: inherit;
+      font-size: 13.5px;
+      outline: none;
+    }
   </style>
 </head>
 <body class="app-body">
@@ -227,6 +297,26 @@
             <div class="card-title">
               <span>Sesi WhatsApp</span>
               <span id="userInfo" style="font-size: 13px; font-weight: 400; color: var(--accent-green);"></span>
+            </div>
+
+            <div class="session-selector-box">
+              <div class="session-selector-head">
+                <label for="sessionSelect" style="margin: 0; font-size: 12px; font-weight: 600; color: #cbd5e1;">Pilih Sesi untuk Pairing / Kelola</label>
+                <span class="session-quota-pill" id="sessionQuotaBadge">Slot: 1 / 1</span>
+              </div>
+              <div class="session-select-row">
+                <select id="sessionSelect" onchange="onSessionSelectChange()"></select>
+                <button type="button" class="primary" id="btnAddSession" onclick="promptCreateSession()" style="padding: 8px 12px; font-size: 12px;">+ Tambah Sesi</button>
+              </div>
+              <div class="session-mini-actions">
+                <button type="button" id="btnCopySessionId" onclick="copySelectedSessionId()">📋 Salin Session ID</button>
+                <button type="button" id="btnRenameSession" onclick="promptRenameSession()">✏️ Ubah Nama</button>
+                <button type="button" id="btnSetDefaultSession" class="hidden" onclick="setSelectedAsDefault()">⭐ Jadikan Default</button>
+                <button type="button" class="danger hidden" id="btnDeleteSession" onclick="deleteSelectedSession()">🗑️ Hapus Sesi</button>
+              </div>
+              <div style="margin-top: 6px; font-size: 11.5px; color: var(--text-muted); font-family: 'JetBrains Mono', monospace;">
+                Session ID: <span id="selectedSessionIdText">-</span>
+              </div>
             </div>
 
             <div class="qr-box" id="qrContainer">
@@ -273,6 +363,10 @@
 
             <form id="sendMessageForm" onsubmit="handleSendMessage(event)">
               <div class="form-group">
+                <label for="sendSessionSelect">Sesi WhatsApp Pengirim</label>
+                <select id="sendSessionSelect"></select>
+              </div>
+              <div class="form-group">
                 <label for="inputTo">Nomor Tujuan (Contoh: 081234567890)</label>
                 <input type="text" id="inputTo" required placeholder="081234567890">
               </div>
@@ -297,14 +391,230 @@
   <script src="/assets/layout.js"></script>
   <script>
     let isWhatsAppConnected = false;
+    let userSessions = [];
+    let sessionMeta = { used_slots: 1, max_sessions: 1, can_create: false, connected_count: 0 };
+    let selectedSessionId = localStorage.getItem('tsi_selected_wa_session') || '';
+
+    function getSessionQuerySuffix() {
+      return selectedSessionId ? `?sessionId=${encodeURIComponent(selectedSessionId)}` : '';
+    }
+
+    function escapeHtmlText(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function formatSessionOptionLabel(s) {
+      const statusText = s.is_ready ? 'Terhubung' : s.status === 'qr_ready' ? 'Menunggu QR' : 'Terputus';
+      const phonePart = s.wa_user?.id ? ` (${s.wa_user.id.split(':')[0]})` : '';
+      const defTag = s.is_default ? ' [Default]' : '';
+      const overTag = s.over_quota ? ' [Melebihi Kuota]' : '';
+      return `${s.name}${defTag} — ${statusText}${phonePart}${overTag}`;
+    }
+
+    function renderSessionSelectors() {
+      const sel = document.getElementById('sessionSelect');
+      const sendSel = document.getElementById('sendSessionSelect');
+      const quotaBadge = document.getElementById('sessionQuotaBadge');
+      const btnAdd = document.getElementById('btnAddSession');
+      const btnSetDef = document.getElementById('btnSetDefaultSession');
+      const btnDel = document.getElementById('btnDeleteSession');
+
+      if (!userSessions.length) return;
+
+      if (!userSessions.some((s) => s.id === selectedSessionId)) {
+        const def = userSessions.find((s) => s.is_default) || userSessions[0];
+        selectedSessionId = def.id;
+        try { localStorage.setItem('tsi_selected_wa_session', selectedSessionId); } catch {}
+      }
+
+      const optsHtml = userSessions
+        .map((s) => `<option value="${escapeHtmlText(s.id)}">${escapeHtmlText(formatSessionOptionLabel(s))}</option>`)
+        .join('');
+
+      if (sel) {
+        sel.innerHTML = optsHtml;
+        sel.value = selectedSessionId;
+      }
+
+      if (sendSel) {
+        const prevSend = sendSel.value;
+        sendSel.innerHTML = optsHtml;
+        if (prevSend && userSessions.some((s) => s.id === prevSend)) {
+          sendSel.value = prevSend;
+        } else {
+          const ready = userSessions.find((s) => s.id === selectedSessionId && s.is_ready)
+            || userSessions.find((s) => s.is_ready)
+            || userSessions[0];
+          sendSel.value = ready.id;
+        }
+      }
+
+      const maxLabel = sessionMeta.max_sessions === null ? 'Unlimited' : String(sessionMeta.max_sessions);
+      if (quotaBadge) {
+        quotaBadge.textContent = `Slot Sesi: ${sessionMeta.used_slots} / ${maxLabel}`;
+        quotaBadge.classList.toggle('full', !sessionMeta.can_create && sessionMeta.max_sessions !== null);
+      }
+      if (btnAdd) {
+        btnAdd.disabled = !sessionMeta.can_create;
+        btnAdd.title = sessionMeta.can_create
+          ? 'Buat slot sesi WhatsApp baru'
+          : 'Kuota sesi penuh atau belum ada langganan aktif';
+      }
+
+      const current = userSessions.find((s) => s.id === selectedSessionId);
+      const idText = document.getElementById('selectedSessionIdText');
+      if (idText) idText.textContent = current ? current.id : '-';
+      if (btnSetDef) btnSetDef.classList.toggle('hidden', !current || current.is_default);
+      if (btnDel) btnDel.classList.toggle('hidden', userSessions.length <= 1);
+    }
+
+    function copySelectedSessionId() {
+      if (!selectedSessionId) return;
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(selectedSessionId).then(() => {
+          const btn = document.getElementById('btnCopySessionId');
+          if (btn) {
+            const orig = btn.innerHTML;
+            btn.innerHTML = '✅ Tersalin';
+            setTimeout(() => { btn.innerHTML = orig; }, 1500);
+          }
+        }).catch(() => {});
+      }
+    }
+
+    async function loadUserSessions(silent = false) {
+      try {
+        const res = await fetch('/api/session/list', { credentials: 'same-origin' });
+        if (res.status === 401) {
+          window.location.replace('/login');
+          return;
+        }
+        const json = await res.json();
+        if (json.success && Array.isArray(json.data)) {
+          userSessions = json.data;
+          sessionMeta = json.meta || sessionMeta;
+          renderSessionSelectors();
+        }
+      } catch (err) {
+        if (!silent) console.error('Error loading sessions:', err);
+      }
+    }
+
+    function onSessionSelectChange() {
+      const sel = document.getElementById('sessionSelect');
+      if (!sel) return;
+      selectedSessionId = sel.value;
+      try { localStorage.setItem('tsi_selected_wa_session', selectedSessionId); } catch {}
+      renderSessionSelectors();
+      checkStatus();
+    }
+
+    async function promptCreateSession() {
+      if (!sessionMeta.can_create) {
+        alert('Kuota slot sesi WhatsApp Anda sudah penuh. Hapus sesi lama atau upgrade paket di menu Langganan Saya.');
+        return;
+      }
+      const name = prompt('Masukkan nama/label sesi WhatsApp baru (contoh: CS Jakarta, Sales 2):');
+      if (!name || !name.trim()) return;
+      try {
+        const res = await fetch('/api/session/list', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: name.trim() }),
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          alert('Gagal: ' + (json.message || 'Tidak dapat menambah sesi.'));
+          return;
+        }
+        selectedSessionId = json.data.id;
+        try { localStorage.setItem('tsi_selected_wa_session', selectedSessionId); } catch {}
+        await loadUserSessions();
+        await checkStatus();
+      } catch {
+        alert('Terjadi kesalahan saat membuat sesi baru.');
+      }
+    }
+
+    async function promptRenameSession() {
+      const current = userSessions.find((s) => s.id === selectedSessionId);
+      if (!current) return;
+      const name = prompt('Ubah nama sesi:', current.name);
+      if (!name || !name.trim() || name.trim() === current.name) return;
+      try {
+        const res = await fetch(`/api/session/list/${encodeURIComponent(current.id)}`, {
+          method: 'PATCH',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: name.trim() }),
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          alert('Gagal: ' + (json.message || 'Tidak dapat mengubah nama sesi.'));
+          return;
+        }
+        await loadUserSessions();
+      } catch {
+        alert('Terjadi kesalahan saat mengubah nama sesi.');
+      }
+    }
+
+    async function setSelectedAsDefault() {
+      const current = userSessions.find((s) => s.id === selectedSessionId);
+      if (!current || current.is_default) return;
+      try {
+        const res = await fetch(`/api/session/list/${encodeURIComponent(current.id)}`, {
+          method: 'PATCH',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ is_default: true }),
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          alert('Gagal: ' + (json.message || 'Tidak dapat mengatur sesi default.'));
+          return;
+        }
+        await loadUserSessions();
+      } catch {
+        alert('Terjadi kesalahan saat mengatur sesi default.');
+      }
+    }
+
+    async function deleteSelectedSession() {
+      const current = userSessions.find((s) => s.id === selectedSessionId);
+      if (!current) return;
+      if (!confirm(`Hapus sesi "${current.name}" beserta kredensial WhatsApp-nya?`)) return;
+      try {
+        const res = await fetch(`/api/session/list/${encodeURIComponent(current.id)}`, {
+          method: 'DELETE',
+          credentials: 'same-origin',
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          alert('Gagal: ' + (json.message || 'Tidak dapat menghapus sesi.'));
+          return;
+        }
+        selectedSessionId = '';
+        await loadUserSessions();
+        await checkStatus();
+      } catch {
+        alert('Terjadi kesalahan saat menghapus sesi.');
+      }
+    }
 
     function updateQueueCardVisibility(connected) {
       const container = document.getElementById('mainContainer');
       const queueCard = document.getElementById('queueCard');
+      const anyConnected = connected || userSessions.some((s) => s.is_ready);
       const wasConnected = isWhatsAppConnected;
-      isWhatsAppConnected = connected;
+      isWhatsAppConnected = anyConnected;
 
-      if (connected) {
+      if (anyConnected) {
         container.classList.remove('single-card');
         queueCard.classList.remove('hidden');
         if (!wasConnected) fetchQueueStatus();
@@ -316,8 +626,11 @@
 
     async function checkStatus() {
       try {
-        const res = await fetch('/api/session/status', { credentials: 'same-origin' });
+        const res = await fetch('/api/session/status' + getSessionQuerySuffix(), { credentials: 'same-origin' });
         const json = await res.json();
+        if (!res.ok || !json.success) {
+          throw new Error(json.message || 'Gagal memeriksa status');
+        }
         const data = json.data;
 
         const dot = document.getElementById('statusDot');
@@ -390,7 +703,11 @@
 
     async function fetchQrCode() {
       try {
-        const res = await fetch('/api/session/qr', { credentials: 'same-origin' });
+        const res = await fetch('/api/session/qr' + getSessionQuerySuffix(), { credentials: 'same-origin' });
+        if (res.status === 401) {
+          window.location.replace('/login');
+          return;
+        }
         const json = await res.json();
         const qrContainer = document.getElementById('qrContainer');
 
@@ -401,9 +718,30 @@
               Buka WhatsApp di ponsel &gt; <b>Perangkat Tertaut</b> &gt; <b>Tautkan Perangkat</b>
             </p>
           `;
+        } else {
+          const safeMsg = String(json.message || 'QR Code tidak dapat dimuat.')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+          const needsSub =
+            json.code === 'NO_ACTIVE_SUBSCRIPTION' || json.code === 'SESSION_LIMIT_REACHED';
+          const actionBtn = needsSub
+            ? `<div style="margin-top: 14px;"><a href="/subscriptions" style="display:inline-block; padding: 9px 16px; border-radius: 10px; background: linear-gradient(135deg, #25d366, #128c7e); color: #fff; text-decoration: none; font-size: 13px; font-weight: 600;">Aktifkan Paket di Langganan Saya</a></div>`
+            : '';
+          qrContainer.innerHTML = `
+            <div style="text-align: center; padding: 12px 16px;">
+              <p style="color: #fca5a5; font-size: 14px; font-weight: 500; line-height: 1.5;">${safeMsg}</p>
+              ${actionBtn}
+            </div>
+          `;
         }
       } catch (err) {
         console.error('Error fetching QR:', err);
+        const qrContainer = document.getElementById('qrContainer');
+        if (qrContainer) {
+          qrContainer.innerHTML =
+            '<p style="color: #fca5a5; font-size: 13px; text-align: center;">Gagal mengambil QR Code dari server. Coba klik Refresh Status.</p>';
+        }
       }
     }
 
@@ -471,7 +809,7 @@
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ phoneNumber: phone }),
+          body: JSON.stringify({ phoneNumber: phone, sessionId: selectedSessionId || undefined }),
         });
         const json = await res.json();
         if (json.success && json.data?.pairingCode) {
@@ -493,8 +831,17 @@
 
     async function restartService() {
       if (!confirm('Apakah Anda yakin ingin me-restart socket WhatsApp?')) return;
-      await fetch('/api/session/restart', { method: 'POST', credentials: 'same-origin' });
-      setTimeout(checkStatus, 2000);
+      try {
+        const res = await fetch('/api/session/restart' + getSessionQuerySuffix(), { method: 'POST', credentials: 'same-origin' });
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          alert('Gagal: ' + (json.message || 'Tidak dapat me-restart socket.'));
+          return;
+        }
+        setTimeout(checkStatus, 2000);
+      } catch {
+        alert('Terjadi kesalahan saat me-restart socket.');
+      }
     }
 
     async function logoutSession() {
@@ -506,7 +853,7 @@
         btn.innerText = 'Memutus sesi...';
       }
       try {
-        const response = await fetch('/api/session/logout', {
+        const response = await fetch('/api/session/logout' + getSessionQuerySuffix(), {
           method: 'DELETE',
           credentials: 'same-origin',
           cache: 'no-store'
@@ -531,6 +878,7 @@
       e.preventDefault();
       const to = document.getElementById('inputTo').value;
       const message = document.getElementById('inputMessage').value;
+      const sendSessionId = document.getElementById('sendSessionSelect')?.value || selectedSessionId;
       const logBox = document.getElementById('responseLog');
 
       logBox.innerText = 'Mengirim instruksi ke API...';
@@ -540,7 +888,7 @@
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ to, message }),
+          body: JSON.stringify({ to, message, sessionId: sendSessionId || undefined }),
         });
         const json = await res.json();
         logBox.innerText = JSON.stringify(json, null, 2);
@@ -554,15 +902,19 @@
       title: 'Dashboard WhatsApp',
       subtitle: 'Kelola pairing nomor WhatsApp dan uji pengiriman pesan',
       rightHtml: '<div class="status-badge"><span class="status-dot" id="statusDot"></span><span id="statusText">Memeriksa status...</span></div>',
-    }).then((user) => {
+    }).then(async (user) => {
       if (user) {
         const label = user.role === 'super_admin' ? 'Super Admin' : user.role;
         const sub = document.getElementById('pageSubtitle');
         if (sub) sub.textContent = `Sesi WhatsApp milik ${user.name} (${label})`;
       }
+      await loadUserSessions();
       checkStatus();
       fetchQueueStatus();
-      setInterval(checkStatus, 5000);
+      setInterval(() => {
+        loadUserSessions(true);
+        checkStatus();
+      }, 5000);
       setInterval(fetchQueueStatus, 6000);
     });
   </script>

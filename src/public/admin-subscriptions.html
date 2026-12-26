@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Manajemen Langganan User - TSI WhatsApp Gateway</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/layout.css">
+  <style>
+    .hidden { display: none !important; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 960px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 560px) { .kpi-grid { grid-template-columns: 1fr; } }
+
+    .kpi-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 18px 20px;
+      backdrop-filter: blur(16px);
+    }
+    .kpi-label {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 6px;
+    }
+    .kpi-value { font-size: 26px; font-weight: 700; line-height: 1.15; }
+    .kpi-value.green { color: #34d399; }
+    .kpi-value.amber { color: #fcd34d; }
+    .kpi-value.red { color: #f87171; }
+    .kpi-sub { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+
+    .toolbar-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .toolbar-filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      flex: 1;
+    }
+    .toolbar-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .input-ctrl, .select-ctrl {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #f8fafc;
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-family: inherit;
+      font-size: 13.5px;
+      outline: none;
+    }
+    .input-ctrl:focus, .select-ctrl:focus {
+      border-color: rgba(16, 185, 129, 0.65);
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.14);
+    }
+    .search-input { min-width: 220px; flex: 1; max-width: 300px; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      text-decoration: none;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #ffffff;
+    }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.05);
+      border-color: rgba(255, 255, 255, 0.12);
+      color: #e2e8f0;
+    }
+    .btn-ghost:hover { background: rgba(255, 255, 255, 0.1); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .btn-detail {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 12px;
+      border-radius: 9px;
+      font-size: 12.5px;
+      font-weight: 600;
+      text-decoration: none;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: #6ee7b7;
+      white-space: nowrap;
+      transition: all 0.16s ease;
+    }
+    .btn-detail:hover {
+      background: rgba(16, 185, 129, 0.24);
+      color: #ecfdf5;
+    }
+
+    .table-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    thead th {
+      text-align: left;
+      padding: 13px 14px;
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.45px;
+      color: #94a3b8;
+      background: rgba(15, 23, 42, 0.65);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      white-space: nowrap;
+    }
+    tbody td {
+      padding: 13px 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      vertical-align: top;
+      color: #e2e8f0;
+    }
+    tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
+    tbody tr:last-child td { border-bottom: none; }
+
+    .cell-title { font-weight: 600; color: #f8fafc; }
+    .cell-sub { font-size: 12px; color: #94a3b8; margin-top: 3px; line-height: 1.4; }
+    .mono { font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: #94a3b8; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .badge-active { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .badge-trial { background: rgba(59, 130, 246, 0.16); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.35); }
+    .badge-pending_payment { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .badge-expired { background: rgba(239, 68, 68, 0.15); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.3); }
+    .badge-suspended { background: rgba(244, 63, 94, 0.18); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.38); }
+    .badge-cancelled { background: rgba(148, 163, 184, 0.14); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.3); }
+    .badge-role {
+      font-size: 10.5px;
+      padding: 2px 7px;
+      background: rgba(148, 163, 184, 0.14);
+      color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+
+    .inv-badge {
+      display: inline-flex;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .inv-paid { background: rgba(16, 185, 129, 0.15); color: #34d399; }
+    .inv-unpaid, .inv-pending { background: rgba(245, 158, 11, 0.16); color: #fcd34d; }
+    .inv-expired, .inv-failed, .inv-cancelled, .inv-refunded { background: rgba(148, 163, 184, 0.14); color: #94a3b8; }
+
+    .empty-state { text-align: center; padding: 48px 20px; color: #94a3b8; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.76);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 1000;
+    }
+    .modal-box {
+      width: 100%;
+      max-width: 640px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: #0f172a;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .modal-head {
+      padding: 18px 22px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      background: #0f172a;
+      z-index: 2;
+    }
+    .modal-head h2 { font-size: 17px; font-weight: 700; color: #f8fafc; margin: 0; }
+    .modal-close {
+      background: transparent;
+      border: none;
+      color: #94a3b8;
+      font-size: 22px;
+      cursor: pointer;
+      line-height: 1;
+      padding: 4px 8px;
+    }
+    .modal-close:hover { color: #f8fafc; }
+    .modal-body { padding: 20px 22px; }
+    .modal-foot {
+      padding: 14px 22px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      position: sticky;
+      bottom: 0;
+      background: #0f172a;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+    @media (max-width: 640px) { .form-grid { grid-template-columns: 1fr; } }
+    .form-group { display: flex; flex-direction: column; gap: 6px; }
+    .form-group.full { grid-column: 1 / -1; }
+    .form-label { font-size: 12.5px; font-weight: 600; color: #cbd5e1; }
+    .form-hint { font-size: 11.5px; color: #94a3b8; }
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 13px;
+      color: #e2e8f0;
+      cursor: pointer;
+    }
+
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-size: 13.5px;
+      font-weight: 500;
+      z-index: 2000;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+      max-width: 400px;
+    }
+    .toast.success { background: #065f46; border: 1px solid #34d399; color: #ecfdf5; }
+    .toast.error { background: #7f1d1d; border: 1px solid #f87171; color: #fef2f2; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="app-sidebar" id="appSidebar"></aside>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="app-main">
+      <header class="app-topbar" id="appTopbar"></header>
+
+      <main class="app-content">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Total Langganan</div>
+            <div class="kpi-value" id="kpiTotal">0</div>
+            <div class="kpi-sub" id="kpiUsers">dari 0 user terdaftar</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Aktif &amp; Trial</div>
+            <div class="kpi-value green" id="kpiActiveTrial">0</div>
+            <div class="kpi-sub" id="kpiActiveBreakdown">0 aktif · 0 trial</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Menunggu Pembayaran</div>
+            <div class="kpi-value amber" id="kpiPending">0</div>
+            <div class="kpi-sub">Perlu pembayaran / konfirmasi</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Expired / Ditangguhkan</div>
+            <div class="kpi-value red" id="kpiInactive">0</div>
+            <div class="kpi-sub" id="kpiInactiveBreakdown">0 expired · 0 suspend · 0 batal</div>
+          </div>
+        </div>
+
+        <div class="toolbar-card">
+          <div class="toolbar-filters">
+            <input type="text" id="filterSearch" class="input-ctrl search-input" placeholder="Cari user, nama langganan, paket, ID...">
+            <select id="filterUser" class="select-ctrl">
+              <option value="">Semua User</option>
+            </select>
+            <select id="filterTarif" class="select-ctrl">
+              <option value="">Semua Paket Tarif</option>
+            </select>
+            <select id="filterStatus" class="select-ctrl">
+              <option value="">Semua Status</option>
+              <option value="active">Aktif</option>
+              <option value="trial">Free Trial</option>
+              <option value="pending_payment">Menunggu Bayar</option>
+              <option value="expired">Expired</option>
+              <option value="suspended">Ditangguhkan</option>
+              <option value="cancelled">Dibatalkan</option>
+            </select>
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" class="btn btn-ghost" id="btnRefresh">Muat Ulang</button>
+            <button type="button" class="btn btn-primary" id="btnOpenCreate">+ Tambah Langganan User</button>
+          </div>
+        </div>
+
+        <div class="table-card">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>User Terdaftar</th>
+                  <th>Langganan &amp; Paket</th>
+                  <th>Status</th>
+                  <th>Periode Aktif</th>
+                  <th>Invoice Terakhir</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="subTableBody">
+                <tr><td colspan="6" class="empty-state">Memuat data langganan seluruh user...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal Tambah Langganan User -->
+  <div class="modal-backdrop hidden" id="createModal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2>Tambah Langganan untuk User</h2>
+        <button type="button" class="modal-close" data-close-modal="createModal">&times;</button>
+      </div>
+      <form id="createForm">
+        <div class="modal-body">
+          <div class="form-grid">
+            <div class="form-group full">
+              <label class="form-label" for="cUserId">Pilih User Terdaftar *</label>
+              <select id="cUserId" class="select-ctrl" required>
+                <option value="">-- Pilih User --</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="cName">Nama Langganan *</label>
+              <input type="text" id="cName" class="input-ctrl" placeholder="Contoh: Paket Bisnis Cabang Jakarta" maxlength="120" required>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="cTarifId">Paket Tarif *</label>
+              <select id="cTarifId" class="select-ctrl" required>
+                <option value="">-- Pilih Paket --</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="cMode">Mode Aktivasi *</label>
+              <select id="cMode" class="select-ctrl">
+                <option value="activate_manual">Aktifkan Langsung (Manual Admin)</option>
+                <option value="trial">Aktifkan Free Trial</option>
+                <option value="invoice_midtrans">Terbitkan Invoice Midtrans (Menunggu Bayar)</option>
+              </select>
+            </div>
+
+            <div class="form-group" id="cQtyGroup">
+              <label class="form-label" for="cQty">Qty Periode *</label>
+              <input type="number" id="cQty" class="input-ctrl" min="1" max="36" value="1" required>
+              <span class="form-hint">Kelipatan siklus paket (bulan/tahun).</span>
+            </div>
+
+            <div class="form-group full" id="cFreeGroup">
+              <label class="check-row">
+                <input type="checkbox" id="cMarkFree">
+                <span>Catat invoice manual sebagai Gratis / Komplimen (Rp0)</span>
+              </label>
+            </div>
+
+            <div class="form-group" id="cStartGroup">
+              <label class="form-label" for="cStart">Mulai Periode (Opsional)</label>
+              <input type="datetime-local" id="cStart" class="input-ctrl">
+              <span class="form-hint">Kosongkan untuk mulai sekarang.</span>
+            </div>
+
+            <div class="form-group" id="cEndGroup">
+              <label class="form-label" for="cEnd">Akhir Periode (Opsional)</label>
+              <input type="datetime-local" id="cEnd" class="input-ctrl">
+              <span class="form-hint">Kosongkan untuk dihitung otomatis dari Qty.</span>
+            </div>
+
+            <div class="form-group full">
+              <label class="form-label" for="cPhone">Nomor WhatsApp Notifikasi (Opsional)</label>
+              <input type="text" id="cPhone" class="input-ctrl" placeholder="081234567890 atau 6281234567890">
+            </div>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-ghost" data-close-modal="createModal">Batal</button>
+          <button type="submit" class="btn btn-primary" id="btnCreateSubmit">Simpan Langganan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/assets/layout.js"></script>
+  <script>
+    (function () {
+      let subscriptions = [];
+      let usersList = [];
+      let tarifsList = [];
+      let searchTimer = null;
+
+      const STATUS_LABELS = {
+        active: 'Aktif',
+        trial: 'Free Trial',
+        pending_payment: 'Menunggu Bayar',
+        expired: 'Expired',
+        suspended: 'Ditangguhkan',
+        cancelled: 'Dibatalkan',
+      };
+
+      const INVOICE_LABELS = {
+        paid: 'Lunas',
+        unpaid: 'Belum Bayar',
+        pending: 'Pending',
+        expired: 'Kadaluarsa',
+        failed: 'Gagal',
+        cancelled: 'Dibatalkan',
+        refunded: 'Refund',
+      };
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function formatCurrency(amount, unit = 'IDR') {
+        const n = Number(amount || 0);
+        if (unit === 'IDR') return 'Rp' + Math.round(n).toLocaleString('id-ID');
+        return `${unit} ${n.toLocaleString('id-ID')}`;
+      }
+
+      function formatDate(iso) {
+        if (!iso) return '-';
+        try {
+          return new Intl.DateTimeFormat('id-ID', {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+          }).format(new Date(iso));
+        } catch {
+          return iso;
+        }
+      }
+
+      function fromDateTimeLocal(val) {
+        if (!val) return null;
+        const d = new Date(val);
+        if (Number.isNaN(d.getTime())) return null;
+        return d.toISOString();
+      }
+
+      function getRemainingLabel(sub) {
+        if (!sub.end_periode) return '';
+        const diffMs = Date.parse(sub.end_periode) - Date.now();
+        if (Number.isNaN(diffMs)) return '';
+        const days = Math.ceil(diffMs / (24 * 60 * 60 * 1000));
+        if (sub.status === 'active' || sub.status === 'trial') {
+          if (days <= 0) return '<span style="color:#fca5a5;">Berakhir hari ini</span>';
+          if (days <= 7) return `<span style="color:#fcd34d;">Sisa ${days} hari</span>`;
+          return `<span style="color:#34d399;">Sisa ${days} hari</span>`;
+        }
+        return '';
+      }
+
+      let toastTimer = null;
+      function showToast(message, type = 'success') {
+        const el = document.getElementById('toast');
+        el.textContent = message;
+        el.className = `toast ${type}`;
+        el.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.add('hidden'), 3800);
+      }
+
+      async function apiFetch(url, options = {}) {
+        const res = await fetch(url, {
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+          ...options,
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg =
+            body?.errors?.[0]?.message ||
+            body?.message ||
+            `Permintaan gagal (HTTP ${res.status})`;
+          throw new Error(msg);
+        }
+        return body;
+      }
+
+      function openModal(id) {
+        document.getElementById(id)?.classList.remove('hidden');
+      }
+
+      function closeModal(id) {
+        document.getElementById(id)?.classList.add('hidden');
+      }
+
+      document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+        btn.addEventListener('click', () => closeModal(btn.getAttribute('data-close-modal')));
+      });
+
+      document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
+        backdrop.addEventListener('click', (e) => {
+          if (e.target === backdrop) backdrop.classList.add('hidden');
+        });
+      });
+
+      function populateDropdowns() {
+        const filterUser = document.getElementById('filterUser');
+        const cUserId = document.getElementById('cUserId');
+        const curUser = filterUser.value;
+
+        filterUser.innerHTML =
+          '<option value="">Semua User</option>' +
+          usersList
+            .map(
+              (u) =>
+                `<option value="${escapeHtml(u.id)}">${escapeHtml(u.name)} (${escapeHtml(u.email)})</option>`
+            )
+            .join('');
+        filterUser.value = curUser;
+
+        cUserId.innerHTML =
+          '<option value="">-- Pilih User Terdaftar --</option>' +
+          usersList
+            .map(
+              (u) =>
+                `<option value="${escapeHtml(u.id)}">${escapeHtml(u.name)} — ${escapeHtml(u.email)} [${escapeHtml(u.role)}]</option>`
+            )
+            .join('');
+
+        const tarifOptionsHtml = tarifsList
+          .map((t) => {
+            const cycle = t.billed === 'yearly' ? 'thn' : 'bln';
+            const inactiveTag = t.is_active ? '' : ' [Nonaktif]';
+            return `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)} — ${formatCurrency(t.price, t.unit)}/${cycle}${inactiveTag}</option>`;
+          })
+          .join('');
+
+        const filterTarif = document.getElementById('filterTarif');
+        const curTarif = filterTarif.value;
+        filterTarif.innerHTML = '<option value="">Semua Paket Tarif</option>' + tarifOptionsHtml;
+        filterTarif.value = curTarif;
+
+        document.getElementById('cTarifId').innerHTML =
+          '<option value="">-- Pilih Paket Tarif --</option>' + tarifOptionsHtml;
+      }
+
+      async function loadReferenceData() {
+        try {
+          const [usersRes, tarifsRes] = await Promise.all([
+            apiFetch('/api/users'),
+            apiFetch('/api/tarif'),
+          ]);
+          usersList = Array.isArray(usersRes.data) ? usersRes.data : [];
+          tarifsList = Array.isArray(tarifsRes.data) ? tarifsRes.data : [];
+          populateDropdowns();
+        } catch (err) {
+          showToast(`Gagal memuat daftar user/tarif: ${err.message}`, 'error');
+        }
+      }
+
+      function renderSummary(summary) {
+        if (!summary) return;
+        document.getElementById('kpiTotal').textContent = String(summary.total || 0);
+        document.getElementById('kpiUsers').textContent = `dari ${summary.unique_users || 0} user terdaftar`;
+        document.getElementById('kpiActiveTrial').textContent = String(
+          (summary.active || 0) + (summary.trial || 0)
+        );
+        document.getElementById('kpiActiveBreakdown').textContent =
+          `${summary.active || 0} aktif · ${summary.trial || 0} trial`;
+        document.getElementById('kpiPending').textContent = String(summary.pending_payment || 0);
+        document.getElementById('kpiInactive').textContent = String(
+          (summary.expired || 0) + (summary.suspended || 0)
+        );
+        document.getElementById('kpiInactiveBreakdown').textContent =
+          `${summary.expired || 0} expired · ${summary.suspended || 0} suspend · ${summary.cancelled || 0} batal`;
+      }
+
+      function renderTable() {
+        const tbody = document.getElementById('subTableBody');
+        if (!subscriptions.length) {
+          tbody.innerHTML =
+            '<tr><td colspan="6" class="empty-state">Tidak ada data langganan user yang sesuai filter.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = subscriptions
+          .map((sub) => {
+            const owner = sub.owner || { id: sub.user_id, name: sub.user_id, email: null, role: '-' };
+            const statusLabel = STATUS_LABELS[sub.status] || sub.status;
+            const cycleLabel = sub.tarif_snapshot?.billed === 'yearly' ? 'Tahunan' : 'Bulanan';
+            const inv = sub.last_invoice;
+
+            const invoiceHtml = inv
+              ? `
+                <div class="cell-title mono">${escapeHtml(inv.invoice_number)}</div>
+                <div class="cell-sub">
+                  ${formatCurrency(inv.total_amount, inv.currency)}
+                  <span class="inv-badge inv-${escapeHtml(inv.status)}">${escapeHtml(INVOICE_LABELS[inv.status] || inv.status)}</span>
+                </div>
+                <div class="cell-sub">Total ${sub.invoice_count || 1} invoice</div>
+              `
+              : '<span class="cell-sub">Belum ada invoice</span>';
+
+            return `
+              <tr>
+                <td>
+                  <div class="cell-title">${escapeHtml(owner.name)}</div>
+                  <div class="cell-sub">${escapeHtml(owner.email || owner.username || owner.id)}</div>
+                  <div style="margin-top:4px;"><span class="badge badge-role">${escapeHtml(owner.role)}</span></div>
+                </td>
+                <td>
+                  <div class="cell-title">${escapeHtml(sub.nama_langganan)}</div>
+                  <div class="cell-sub">${escapeHtml(sub.tarif_snapshot?.name || '-')} · ${formatCurrency(sub.tarif_snapshot?.price, sub.tarif_snapshot?.unit)} / ${cycleLabel}</div>
+                  <div class="mono" style="margin-top:3px;">${escapeHtml(sub.id)}</div>
+                </td>
+                <td>
+                  <span class="badge badge-${escapeHtml(sub.status)}">${escapeHtml(statusLabel)}</span>
+                </td>
+                <td>
+                  <div class="cell-sub"><strong>Mulai:</strong> ${formatDate(sub.start_periode)}</div>
+                  <div class="cell-sub"><strong>Berakhir:</strong> ${formatDate(sub.end_periode)}</div>
+                  <div class="cell-sub">${getRemainingLabel(sub)}</div>
+                </td>
+                <td>${invoiceHtml}</td>
+                <td>
+                  <a href="/admin/subscriptions/${escapeHtml(sub.id)}" class="btn-detail">Detail &rarr;</a>
+                </td>
+              </tr>
+            `;
+          })
+          .join('');
+      }
+
+      async function loadSubscriptions() {
+        const params = new URLSearchParams();
+        const search = document.getElementById('filterSearch').value.trim();
+        const userId = document.getElementById('filterUser').value;
+        const tarifId = document.getElementById('filterTarif').value;
+        const status = document.getElementById('filterStatus').value;
+
+        if (search) params.set('search', search);
+        if (userId) params.set('user_id', userId);
+        if (tarifId) params.set('tarif_id', tarifId);
+        if (status) params.set('status', status);
+
+        try {
+          const res = await apiFetch(`/api/subscriptions/admin/list?${params.toString()}`);
+          subscriptions = Array.isArray(res.data) ? res.data : [];
+          renderSummary(res.meta?.summary);
+          renderTable();
+        } catch (err) {
+          document.getElementById('subTableBody').innerHTML =
+            `<tr><td colspan="6" class="empty-state" style="color:#fca5a5;">${escapeHtml(err.message)}</td></tr>`;
+          showToast(err.message, 'error');
+        }
+      }
+
+      function syncCreateModeUI() {
+        const mode = document.getElementById('cMode').value;
+        document.getElementById('cQtyGroup').classList.toggle('hidden', mode === 'trial');
+        document.getElementById('cFreeGroup').classList.toggle('hidden', mode !== 'activate_manual');
+        document.getElementById('cStartGroup').classList.toggle('hidden', mode === 'invoice_midtrans');
+        document.getElementById('cEndGroup').classList.toggle('hidden', mode === 'invoice_midtrans');
+      }
+
+      document.getElementById('cMode').addEventListener('change', syncCreateModeUI);
+
+      document.getElementById('btnOpenCreate').addEventListener('click', () => {
+        document.getElementById('createForm').reset();
+        document.getElementById('cMode').value = 'activate_manual';
+        document.getElementById('cQty').value = '1';
+        syncCreateModeUI();
+        openModal('createModal');
+      });
+
+      document.getElementById('createForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('btnCreateSubmit');
+        btn.disabled = true;
+        try {
+          const mode = document.getElementById('cMode').value;
+          const payload = {
+            user_id: document.getElementById('cUserId').value,
+            nama_langganan: document.getElementById('cName').value.trim(),
+            tarif_id: document.getElementById('cTarifId').value,
+            qty: Number(document.getElementById('cQty').value || 1),
+            mode,
+            mark_as_free: document.getElementById('cMarkFree').checked,
+            start_periode: fromDateTimeLocal(document.getElementById('cStart').value),
+            end_periode: fromDateTimeLocal(document.getElementById('cEnd').value),
+            notify_phone: document.getElementById('cPhone').value.trim() || null,
+          };
+
+          const res = await apiFetch('/api/subscriptions/admin', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+          });
+          showToast(res.message || 'Langganan berhasil ditambahkan.');
+          closeModal('createModal');
+          await loadSubscriptions();
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      document.getElementById('filterSearch').addEventListener('input', () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(loadSubscriptions, 300);
+      });
+      document.getElementById('filterUser').addEventListener('change', loadSubscriptions);
+      document.getElementById('filterTarif').addEventListener('change', loadSubscriptions);
+      document.getElementById('filterStatus').addEventListener('change', loadSubscriptions);
+      document.getElementById('btnRefresh').addEventListener('click', loadSubscriptions);
+
+      window.addEventListener('DOMContentLoaded', async () => {
+        await window.initAppLayout({
+          title: 'Manajemen Langganan User',
+          subtitle: 'Kelola seluruh langganan user terdaftar — tambah, pantau, dan kelola melalui halaman detail',
+        });
+        await loadReferenceData();
+        await loadSubscriptions();
+      });
+    })();
+  </script>
+</body>
+</html>
