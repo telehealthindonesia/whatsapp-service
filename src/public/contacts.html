@@ -1062,18 +1062,35 @@
     }
 
     // --- Tab switching ---
+    function activateMainTab(target) {
+      const normalized = target === 'groups' ? 'groups' : 'contacts';
+      document.querySelectorAll('.tab-btn').forEach((b) => {
+        const isActive = b.getAttribute('data-tab') === normalized;
+        b.classList.toggle('active', isActive);
+        b.setAttribute('aria-selected', String(isActive));
+      });
+      document.getElementById('tabContacts').classList.toggle('active', normalized === 'contacts');
+      document.getElementById('tabGroups').classList.toggle('active', normalized === 'groups');
+    }
+
     document.querySelectorAll('.tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const target = btn.getAttribute('data-tab');
-        document.querySelectorAll('.tab-btn').forEach((b) => {
-          const isActive = b === btn;
-          b.classList.toggle('active', isActive);
-          b.setAttribute('aria-selected', String(isActive));
-        });
-        document.getElementById('tabContacts').classList.toggle('active', target === 'contacts');
-        document.getElementById('tabGroups').classList.toggle('active', target === 'groups');
+        activateMainTab(target);
+        try {
+          const url = new URL(window.location.href);
+          if (target === 'groups') url.searchParams.set('tab', 'groups');
+          else url.searchParams.delete('tab');
+          window.history.replaceState({}, '', url.pathname + url.search);
+        } catch {
+          // ignore
+        }
       });
     });
+
+    if (new URLSearchParams(window.location.search).get('tab') === 'groups') {
+      activateMainTab('groups');
+    }
 
     // --- Color swatches ---
     function renderColorSwatches(selectedColor) {
@@ -1231,12 +1248,7 @@
           <td class="muted">${formatDate(g.updated_at)}</td>
           <td>
             <div class="row-actions">
-              <a class="btn-link primary" href="/broadcast?groupId=${encodeURIComponent(g.id)}">Broadcast</a>
-              <button type="button" data-action="manage-members" data-id="${escapeHtml(g.id)}">Kelola Member</button>
-              <button type="button" data-action="verify-group-wa" data-id="${escapeHtml(g.id)}">Cek WA</button>
-              <a class="btn-link" href="/api/contact-groups/${encodeURIComponent(g.id)}/export">Export CSV</a>
-              <button type="button" data-action="edit-group" data-id="${escapeHtml(g.id)}">Edit</button>
-              <button type="button" class="danger" data-action="delete-group" data-id="${escapeHtml(g.id)}">Hapus</button>
+              <a class="btn-link primary" href="/contacts/groups/${encodeURIComponent(g.id)}">Detail Group</a>
             </div>
           </td>
         </tr>

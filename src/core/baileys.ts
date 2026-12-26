@@ -22,6 +22,7 @@ import {
   saveDeviceOutboundMessage,
   saveInboundMessage,
   updateMessageAckStatus,
+  type StoredMessageChatType,
 } from '../services/firebaseDb.js';
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'qr_ready' | 'connected';
@@ -162,26 +163,71 @@ const IGNORED_MESSAGE_KEYS = new Set([
   'protocolMessage',
 ]);
 
+function unwrapMessageContent(rawMessage: WAMessage['message']): WAMessage['message'] | null {
+  let current = rawMessage ?? null;
+  for (let depth = 0; depth < 5 && current; depth++) {
+    const next =
+      current.ephemeralMessage?.message ??
+      current.viewOnceMessage?.message ??
+      current.viewOnceMessageV2?.message ??
+      current.viewOnceMessageV2Extension?.message ??
+      current.documentWithCaptionMessage?.message ??
+      current.editedMessage?.message ??
+      null;
+    if (!next) break;
+    current = next;
+  }
+  return current;
+}
+
+function normalizeMessageType(rawType: string): string {
+  switch (rawType) {
+    case 'conversation':
+    case 'extendedTextMessage':
+      return 'text';
+    case 'imageMessage':
+      return 'image';
+    case 'videoMessage':
+      return 'video';
+    case 'audioMessage':
+      return 'audio';
+    case 'documentMessage':
+      return 'document';
+    case 'stickerMessage':
+      return 'sticker';
+    case 'locationMessage':
+    case 'liveLocationMessage':
+      return 'location';
+    case 'contactMessage':
+    case 'contactsArrayMessage':
+      return 'contact';
+    case 'pollCreationMessage':
+    case 'pollCreationMessageV2':
+    case 'pollCreationMessageV3':
+      return 'poll';
+    case 'reactionMessage':
+      return 'reaction';
+    default:
+      return rawType;
+  }
+}
+
 function extractMessageDetails(
   rawMessage: WAMessage['message']
-): { type: string; text: string; filename: string | null } | null {
-  if (!rawMessage) return null;
-
-  // Buka wrapper ephemeral / viewOnce / documentWithCaption jika ada
-  const unwrapped =
-    rawMessage.ephemeralMessage?.message ??
-    rawMessage.viewOnceMessage?.message ??
-    rawMessage.viewOnceMessageV2?.message ??
-    rawMessage.documentWithCaptionMessage?.message ??
-    rawMessage;
+): { type: string; rawType: string; text: string; filename: string | null } | null {
+  const unwrapped = unwrapMessageContent(rawMessage);
+  if (!unwrapped) return null;
 
   const contentKeys = Object.keys(unwrapped).filter((k) => !IGNORED_MESSAGE_KEYS.has(k));
   if (contentKeys.length === 0) {
     return null;
   }
 
-  const type = contentKeys[0];
-  const text =
+  const rawType = contentKeys[0];
+  const type = normalizeMessageType(rawType);
+  const filename = unwrapped.documentMessage?.fileName ?? null;
+
+  let text =
     unwrapped.conversation ||
     unwrapped.extendedTextMessage?.text ||
     unwrapped.imageMessage?.caption ||
@@ -189,8 +235,53 @@ function extractMessageDetails(
     unwrapped.documentMessage?.caption ||
     '';
 
-  const filename = unwrapped.documentMessage?.fileName ?? null;
-  return { type, text, filename };
+  if (!text) {
+    if (unwrapped.locationMessage) {
+      const loc = unwrapped.locationMessage;
+      const coords =
+        loc.degreesLatitude != null && loc.degreesLongitude != null
+          ? `${loc.degreesLatitude}, ${loc.degreesLongitude}`
+          : '';
+      text = [loc.name, loc.address, coords].filter(Boolean).join(' · ') || '[Lokasi]';
+    } else if (unwrapped.liveLocationMessage) {
+      const loc = unwrapped.liveLocationMessage;
+      const coords =
+        loc.degreesLatitude != null && loc.degreesLongitude != null
+          ? `${loc.degreesLatitude}, ${loc.degreesLongitude}`
+          : '';
+      text = loc.caption || (coords ? `[Live Location: ${coords}]` : '[Live Location]');
+    } else if (unwrapped.contactMessage) {
+      text = `[Kontak: ${unwrapped.contactMessage.displayName || 'Tanpa Nama'}]`;
+    } else if (unwrapped.contactsArrayMessage) {
+      const count = unwrapped.contactsArrayMessage.contacts?.length || 0;
+      text = `[${count || ''} Kontak]`.trim();
+    } else if (
+      unwrapped.pollCreationMessage ||
+      unwrapped.pollCreationMessageV2 ||
+      unwrapped.pollCreationMessageV3
+    ) {
+      const poll =
+        unwrapped.pollCreationMessage ||
+        unwrapped.pollCreationMessageV2 ||
+        unwrapped.pollCreationMessageV3;
+      text = `[Poll: ${poll?.name || 'Tanpa Judul'}]`;
+    } else if (unwrapped.reactionMessage) {
+      const emoji = unwrapped.reactionMessage.text;
+      text = emoji ? `[Reaksi: ${emoji}]` : '[Reaksi dihapus]';
+    } else if (unwrapped.stickerMessage) {
+      text = '[Stiker]';
+    } else if (unwrapped.audioMessage) {
+      text = unwrapped.audioMessage.ptt ? '[Voice Note]' : '[Audio]';
+    } else if (unwrapped.documentMessage) {
+      text = filename ? `[Dokumen: ${filename}]` : '[Dokumen]';
+    } else if (unwrapped.imageMessage) {
+      text = '[Gambar]';
+    } else if (unwrapped.videoMessage) {
+      text = '[Video]';
+    }
+  }
+
+  return { type, rawType, text, filename };
 }
 
 function extractMessageTimestampMs(rawTimestamp: WAMessage['messageTimestamp']): number | null {
@@ -228,6 +319,7 @@ class WhatsAppSessionInstance {
   private maxReconnectDelay = 30000;
   private pendingSaveCreds: Promise<void> = Promise.resolve();
   private readonly recentApiSentIds = new Map<string, number>();
+  private readonly chatNameCache = new Map<string, { name: string | null; expiresAt: number }>();
 
   constructor(
     userId: string,
@@ -617,9 +709,9 @@ class WhatsAppSessionInstance {
 
         for (const msg of messages) {
           if (msg.key.fromMe) {
-            this.handleDeviceOutboundMessage(msg);
+            await this.handleDeviceOutboundMessage(msg);
           } else {
-            this.handleIncomingMessage(msg);
+            await this.handleIncomingMessage(msg);
           }
         }
       });
@@ -887,9 +979,131 @@ class WhatsAppSessionInstance {
     return true;
   }
 
-  private handleDeviceOutboundMessage(msg: WAMessage): void {
-    const recipient = msg.key.remoteJid;
-    if (!recipient || recipient === 'status@broadcast') return;
+  private normalizePnJid(jid: string): string {
+    const trimmed = jid.trim();
+    if (!trimmed) return trimmed;
+    if (trimmed.endsWith('@s.whatsapp.net')) {
+      const base = trimmed.split('@')[0]?.split(':')[0];
+      if (base) return `${base}@s.whatsapp.net`;
+    }
+    return trimmed;
+  }
+
+  private async resolveJidToPhoneNumber(rawJid: string | null | undefined, altJid?: string | null): Promise<string | null> {
+    const trimmedAlt = altJid?.trim();
+    if (trimmedAlt && trimmedAlt.endsWith('@s.whatsapp.net')) {
+      return this.normalizePnJid(trimmedAlt);
+    }
+
+    const trimmed = rawJid?.trim();
+    if (!trimmed) return null;
+
+    if (trimmed.endsWith('@s.whatsapp.net')) {
+      return this.normalizePnJid(trimmed);
+    }
+
+    if (trimmed.endsWith('@lid') || trimmed.endsWith('@hosted.lid')) {
+      try {
+        const mappedPn = await this.sock?.signalRepository?.lidMapping?.getPNForLID(trimmed);
+        if (mappedPn && mappedPn.trim()) {
+          const normalized = mappedPn.includes('@')
+            ? this.normalizePnJid(mappedPn)
+            : `${mappedPn.replace(/\D/g, '')}@s.whatsapp.net`;
+          if (normalized && !normalized.startsWith('@')) {
+            return normalized;
+          }
+        }
+      } catch (err) {
+        logger.debug(
+          { userId: this.userId, rawJid: trimmed, error: err instanceof Error ? err.message : err },
+          'Failed to resolve PN for LID'
+        );
+      }
+    }
+
+    return trimmed;
+  }
+
+  private classifyChatType(jid: string | null | undefined): StoredMessageChatType {
+    if (!jid) return 'personal';
+    if (jid === 'status@broadcast') return 'status';
+    if (jid.endsWith('@broadcast')) return 'broadcast';
+    if (jid.endsWith('@newsletter')) return 'channel';
+    if (jid.endsWith('@bot')) return 'bot';
+    if (jid.endsWith('@g.us')) return 'group';
+    return 'personal';
+  }
+
+  private async resolveChatName(jid: string, chatType: StoredMessageChatType): Promise<string | null> {
+    if (chatType !== 'group' && chatType !== 'channel') return null;
+
+    const now = Date.now();
+    const cached = this.chatNameCache.get(jid);
+    if (cached && cached.expiresAt > now) {
+      return cached.name;
+    }
+
+    let resolvedName: string | null = null;
+    try {
+      if (chatType === 'group' && this.sock) {
+        const meta = await this.sock.groupMetadata(jid);
+        resolvedName = meta?.subject?.trim() || null;
+      } else if (chatType === 'channel' && this.sock) {
+        const sockAny = this.sock as unknown as {
+          newsletterMetadata?: (type: 'jid' | 'invite', key: string) => Promise<any>;
+        };
+        if (typeof sockAny.newsletterMetadata === 'function') {
+          const meta = await sockAny.newsletterMetadata('jid', jid);
+          resolvedName =
+            meta?.name?.trim?.() ||
+            meta?.thread_metadata?.name?.text?.trim?.() ||
+            null;
+        }
+      }
+    } catch (err) {
+      logger.debug(
+        { userId: this.userId, jid, chatType, error: err instanceof Error ? err.message : err },
+        'Failed to resolve chat name metadata'
+      );
+    }
+
+    if (this.chatNameCache.size >= 500) {
+      const oldestKey = this.chatNameCache.keys().next().value;
+      if (oldestKey) this.chatNameCache.delete(oldestKey);
+    }
+    this.chatNameCache.set(jid, {
+      name: resolvedName,
+      expiresAt: now + (resolvedName ? 15 * 60 * 1000 : 2 * 60 * 1000),
+    });
+
+    return resolvedName;
+  }
+
+  private async resolvePreferredRemoteJid(key: WAMessage['key']): Promise<string | null> {
+    const rawJid = key.remoteJid?.trim() || null;
+    if (!rawJid) return null;
+
+    if (
+      rawJid.endsWith('@g.us') ||
+      rawJid.endsWith('@newsletter') ||
+      rawJid.endsWith('@broadcast') ||
+      rawJid.endsWith('@bot')
+    ) {
+      return rawJid;
+    }
+
+    return this.resolveJidToPhoneNumber(rawJid, key.remoteJidAlt);
+  }
+
+  private extractPhoneFromJid(jid: string | null | undefined): string | null {
+    if (!jid) return null;
+    const local = jid.split('@')[0]?.split(':')[0]?.trim();
+    return local || null;
+  }
+
+  private async handleDeviceOutboundMessage(msg: WAMessage): Promise<void> {
+    const rawRecipient = msg.key.remoteJid;
+    if (!rawRecipient) return;
 
     const waMessageId = msg.key.id ?? null;
     if (this.isRecentlySentViaApi(waMessageId)) {
@@ -899,9 +1113,27 @@ class WhatsAppSessionInstance {
     const details = extractMessageDetails(msg.message);
     if (!details) return;
 
+    const recipient = (await this.resolvePreferredRemoteJid(msg.key)) || rawRecipient;
+    const chatType = this.classifyChatType(recipient);
+    const isStatus = chatType === 'status';
+
+    const statusPhone = isStatus
+      ? this.extractPhoneFromJid(this.state.user?.id) || 'status'
+      : undefined;
+    const chatName = await this.resolveChatName(recipient, chatType);
+
     const ownerUserId = this.resolveOwnerUserId();
     logger.info(
-      { userId: ownerUserId, sessionKey: this.userId, recipient, messageType: details.type, waMessageId },
+      {
+        userId: ownerUserId,
+        sessionKey: this.userId,
+        recipient,
+        chatType,
+        ...(chatName ? { chatName } : {}),
+        ...(recipient !== rawRecipient ? { rawRecipient } : {}),
+        messageType: details.type,
+        waMessageId,
+      },
       'Outbound message from phone/WA Web captured'
     );
 
@@ -909,8 +1141,11 @@ class WhatsAppSessionInstance {
       userId: ownerUserId,
       waMessageId,
       remoteJid: recipient,
-      pushName: msg.pushName || null,
-      isGroup: recipient.endsWith('@g.us'),
+      phone: statusPhone,
+      chatName,
+      pushName: msg.pushName || (isStatus ? this.state.user?.name || null : null),
+      isGroup: chatType === 'group',
+      chatType,
       type: details.type,
       content: details.text || null,
       filename: details.filename,
@@ -918,26 +1153,47 @@ class WhatsAppSessionInstance {
     });
   }
 
-  private handleIncomingMessage(msg: WAMessage): void {
-    const sender = msg.key.remoteJid;
+  private async handleIncomingMessage(msg: WAMessage): Promise<void> {
+    const rawSender = msg.key.remoteJid;
     const pushName = msg.pushName || '';
-    const messageContent = msg.message;
+    const details = extractMessageDetails(msg.message);
 
-    if (!messageContent) return;
+    if (!details) return;
 
-    const text =
-      messageContent.conversation ||
-      messageContent.extendedTextMessage?.text ||
-      messageContent.imageMessage?.caption ||
-      messageContent.videoMessage?.caption ||
-      messageContent.documentMessage?.caption ||
-      '';
+    const sender = (await this.resolvePreferredRemoteJid(msg.key)) || rawSender;
+    const chatType = this.classifyChatType(sender);
+    const isStatus = chatType === 'status';
+    const isGroup = chatType === 'group';
 
-    const messageType = Object.keys(messageContent)[0];
+    let statusAuthorPhone: string | undefined;
+    let groupSenderPhone: string | null = null;
+    if (isStatus || isGroup) {
+      const participantAlt = (msg.key as { participantAlt?: string }).participantAlt;
+      const resolvedParticipant = await this.resolveJidToPhoneNumber(msg.key.participant, participantAlt);
+      const participantPhone = this.extractPhoneFromJid(resolvedParticipant);
+      if (isStatus) {
+        statusAuthorPhone = participantPhone || 'status';
+      } else if (isGroup) {
+        groupSenderPhone = participantPhone;
+      }
+    }
+
+    const chatName = sender ? await this.resolveChatName(sender, chatType) : null;
     const ownerUserId = this.resolveOwnerUserId();
 
     logger.info(
-      { userId: ownerUserId, sessionKey: this.userId, sender, pushName, messageType },
+      {
+        userId: ownerUserId,
+        sessionKey: this.userId,
+        sender,
+        chatType,
+        ...(chatName ? { chatName } : {}),
+        ...(groupSenderPhone ? { senderPhone: groupSenderPhone } : {}),
+        ...(statusAuthorPhone ? { statusAuthorPhone } : {}),
+        ...(sender && rawSender && sender !== rawSender ? { rawSender } : {}),
+        pushName,
+        messageType: details.type,
+      },
       'Incoming message received'
     );
 
@@ -946,10 +1202,15 @@ class WhatsAppSessionInstance {
         userId: ownerUserId,
         waMessageId: msg.key.id ?? null,
         remoteJid: sender,
+        phone: statusAuthorPhone,
+        chatName,
+        senderPhone: groupSenderPhone,
         pushName,
-        isGroup: sender.endsWith('@g.us'),
-        type: messageType || 'unknown',
-        content: text || null,
+        isGroup,
+        chatType,
+        type: details.type,
+        content: details.text || null,
+        filename: details.filename,
       });
     }
 
@@ -962,10 +1223,17 @@ class WhatsAppSessionInstance {
           sessionId: this.userId,
           id: msg.key.id,
           from: sender,
+          chatType,
+          ...(chatName ? { chatName } : {}),
+          ...(groupSenderPhone ? { senderPhone: groupSenderPhone } : {}),
+          ...(statusAuthorPhone ? { statusAuthor: statusAuthorPhone } : {}),
+          ...(sender && rawSender && sender !== rawSender ? { rawFrom: rawSender } : {}),
           pushName,
-          isGroup: sender?.endsWith('@g.us') || false,
-          type: messageType,
-          text,
+          isGroup,
+          type: details.type,
+          rawType: details.rawType,
+          text: details.text,
+          filename: details.filename,
           raw: msg,
         },
       },

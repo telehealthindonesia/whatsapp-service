@@ -1,0 +1,16 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "whatsapp": {
+      "messages": {
+        ".indexOn": ["createdAt"]
+      },
+      "messagesByUser": {
+        "$userId": {
+          ".indexOn": ["createdAt"]
+        }
+      }
+    }
+  }
+}

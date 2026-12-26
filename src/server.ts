@@ -207,6 +207,10 @@ app.get('/contacts', async (req, res) => {
   await sendDashboardPage(req, res, 'contacts.html', 'any');
 });
 
+app.get('/contacts/groups/:id', async (req, res) => {
+  await sendDashboardPage(req, res, 'contact-group-detail.html', 'any');
+});
+
 app.get('/broadcast', async (req, res) => {
   await sendDashboardPage(req, res, 'broadcast.html', 'any', true);
 });

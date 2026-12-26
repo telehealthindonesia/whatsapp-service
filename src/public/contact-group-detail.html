@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Detail Grup Contact - TSI WhatsApp Gateway</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/layout.css">
+  <style>
+    .hidden { display: none !important; }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: #94a3b8;
+      text-decoration: none;
+      margin-bottom: 14px;
+      transition: color 0.15s ease;
+    }
+    .back-link:hover { color: #34d399; }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 18px;
+      padding: 24px;
+      backdrop-filter: blur(16px);
+      margin-bottom: 18px;
+    }
+
+    .hero-card {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .hero-info {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .group-color-badge {
+      width: 16px;
+      height: 16px;
+      border-radius: 5px;
+      flex-shrink: 0;
+      margin-top: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+
+    .hero-title-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 4px;
+    }
+
+    .hero-title {
+      font-size: 20px;
+      font-weight: 700;
+      margin: 0;
+      color: var(--text-main);
+    }
+
+    .hero-meta {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+
+    .hero-desc {
+      font-size: 13.5px;
+      color: #cbd5e1;
+      margin: 8px 0 0;
+      max-width: 680px;
+    }
+
+    .hero-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .count-badge {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+
+    .mono { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+    .muted { color: var(--text-muted); font-size: 12px; }
+
+    input, select, textarea {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(10, 15, 29, 0.85);
+      color: var(--text-main);
+      font-size: 13px;
+      font-family: inherit;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent-green);
+    }
+
+    button, a.btn-link {
+      padding: 9px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--card-border);
+      background: linear-gradient(135deg, #1f2937, #111827);
+      color: var(--text-main);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-family: inherit;
+    }
+
+    button:hover:not(:disabled), a.btn-link:hover { border-color: rgba(255, 255, 255, 0.28); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    button.primary, a.btn-link.primary {
+      background: linear-gradient(135deg, #10b981, #059669);
+      border-color: rgba(16, 185, 129, 0.45);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    button.danger {
+      background: linear-gradient(135deg, #991b1b, #7f1d1d);
+      border-color: rgba(239, 68, 68, 0.4);
+      color: #fecaca;
+    }
+
+    button.sm {
+      padding: 6px 10px;
+      font-size: 12px;
+      border-radius: 8px;
+    }
+
+    .status-msg { font-size: 13px; min-height: 20px; margin-bottom: 12px; }
+    .status-msg.error { color: #fca5a5; }
+    .status-msg.success { color: #6ee7b7; }
+
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .section-header h2 {
+      font-size: 16px;
+      font-weight: 600;
+      margin: 0;
+    }
+
+    .members-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+
+    @media (max-width: 960px) {
+      .members-grid { grid-template-columns: 1fr; }
+    }
+
+    .member-panel {
+      background: rgba(10, 15, 29, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .member-panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .member-panel-header h3 {
+      font-size: 14px;
+      font-weight: 600;
+      margin: 0;
+    }
+
+    .select-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 12px;
+    }
+
+    .inline-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      font-size: 12.5px;
+      color: #cbd5e1;
+    }
+
+    .inline-check input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      margin: 0;
+      accent-color: #10b981;
+    }
+
+    .member-list {
+      max-height: 440px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-right: 4px;
+    }
+
+    .member-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .member-row.selected {
+      background: rgba(16, 185, 129, 0.1);
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+
+    .member-row-left {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .member-row-left input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      margin-top: 3px;
+      accent-color: #10b981;
+      flex-shrink: 0;
+    }
+
+    .member-info {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .member-name {
+      font-weight: 600;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+    .badge-valid { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .badge-invalid { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+    .badge-dnd { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
+
+    .sub-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.04);
+      padding: 4px;
+      border-radius: 10px;
+    }
+
+    .sub-tab-btn {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 12.5px;
+      font-weight: 500;
+    }
+
+    .sub-tab-btn.active {
+      background: rgba(16, 185, 129, 0.16);
+      border-color: rgba(16, 185, 129, 0.38);
+      color: #6ee7b7;
+      font-weight: 600;
+    }
+
+    .sub-panel { display: none; flex-direction: column; gap: 10px; }
+    .sub-panel.active { display: flex; }
+
+    .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+    .field label { font-size: 12px; color: #cbd5e1; font-weight: 500; }
+    .field-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    @media (max-width: 600px) { .field-row-2 { grid-template-columns: 1fr; } }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.72);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 200;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      width: 100%;
+      max-width: 480px;
+      background: #0f172a;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 18px;
+      padding: 22px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    .modal h3 { margin: 0 0 16px; font-size: 17px; }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .color-swatches {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .color-swatch {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 2px solid transparent;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .color-swatch.active {
+      border-color: #ffffff;
+      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.6);
+    }
+  </style>
+</head>
+<body class="app-body">
+  <div class="app-shell">
+    <aside class="app-sidebar" id="appSidebar"></aside>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="app-main">
+      <header class="app-topbar" id="appTopbar"></header>
+
+      <main class="app-content">
+        <a href="/contacts?tab=groups" class="back-link">&larr; Kembali ke Grup Contact</a>
+
+        <div id="pageMessage" class="status-msg"></div>
+
+        <!-- Hero Detail Grup & Semua Aksi -->
+        <section class="card hero-card" id="groupHeroCard">
+          <div class="hero-info">
+            <span id="groupColorBadge" class="group-color-badge" style="background: #25d366;"></span>
+            <div>
+              <div class="hero-title-row">
+                <h1 id="groupNameTitle" class="hero-title">Memuat grup...</h1>
+                <span id="groupMemberCountBadge" class="count-badge">0 member</span>
+              </div>
+              <div class="hero-meta">
+                <span id="groupIdText" class="mono">-</span>
+                <span>&bull;</span>
+                <span id="groupUpdatedText">Diperbarui: -</span>
+              </div>
+              <p id="groupDescText" class="hero-desc"></p>
+            </div>
+          </div>
+
+          <div class="hero-actions" id="groupActionsBar">
+            <a id="broadcastLink" class="btn-link primary" href="#">Broadcast</a>
+            <button id="scrollMembersBtn" type="button">Kelola Member</button>
+            <button id="verifyGroupWaBtn" type="button">Cek WA</button>
+            <a id="exportCsvLink" class="btn-link" href="#">Export CSV</a>
+            <button id="editGroupBtn" type="button">Edit</button>
+            <button id="deleteGroupBtn" type="button" class="danger">Hapus</button>
+          </div>
+        </section>
+
+        <!-- Kelola Member Grup -->
+        <section class="card" id="manageMembersSection">
+          <div class="section-header">
+            <h2>Kelola Member Grup</h2>
+            <span id="manageMembersSummary" class="muted">0 member terdaftar</span>
+          </div>
+
+          <div id="manageMembersMessage" class="status-msg"></div>
+
+          <div class="members-grid">
+            <!-- Panel Kiri: Member Saat Ini -->
+            <div class="member-panel">
+              <div class="member-panel-header">
+                <h3>Member Saat Ini</h3>
+                <span id="currentMembersFilteredLabel" class="muted">0 member</span>
+              </div>
+              <input id="currentMembersSearch" type="search" placeholder="Cari member di grup ini...">
+              <div class="select-bar">
+                <label class="inline-check" for="selectAllCurrentMembers">
+                  <input id="selectAllCurrentMembers" type="checkbox">
+                  <span>Pilih Semua</span>
+                </label>
+                <button id="bulkRemoveMembersBtn" type="button" class="danger sm" disabled>Keluarkan Terpilih (0)</button>
+              </div>
+              <div id="currentMembersList" class="member-list">
+                <div class="muted" style="padding: 16px; text-align: center;">Memuat member...</div>
+              </div>
+            </div>
+
+            <!-- Panel Kanan: Tambah Member -->
+            <div class="member-panel">
+              <div class="member-panel-header">
+                <h3>Tambah Member ke Grup</h3>
+              </div>
+
+              <div class="sub-tabs">
+                <button type="button" class="sub-tab-btn active" data-subtab="existing">Pilih dari Contact</button>
+                <button type="button" class="sub-tab-btn" data-subtab="new">Input Contact Baru</button>
+              </div>
+
+              <!-- Sub-tab A: Pilih dari Contact yang sudah ada -->
+              <div id="subtabExisting" class="sub-panel active">
+                <input id="availableContactsSearch" type="search" placeholder="Cari contact yang belum masuk grup...">
+                <div class="select-bar">
+                  <label class="inline-check" for="selectAllAvailable">
+                    <input id="selectAllAvailable" type="checkbox">
+                    <span>Pilih Semua</span>
+                  </label>
+                  <span id="availableContactsCount" class="muted">0 tersedia</span>
+                </div>
+                <div id="availableContactsList" class="member-list">
+                  <div class="muted" style="padding: 16px; text-align: center;">Memuat contact...</div>
+                </div>
+                <div class="modal-actions" style="margin-top: 6px;">
+                  <button id="addSelectedMembersBtn" type="button" class="primary" disabled>Tambahkan ke Grup (0)</button>
+                </div>
+              </div>
+
+              <!-- Sub-tab B: Input Contact Baru langsung masuk grup -->
+              <div id="subtabNew" class="sub-panel">
+                <form id="newMemberContactForm">
+                  <div class="field-row-2">
+                    <div class="field">
+                      <label for="newMemberName">Nama Contact *</label>
+                      <input id="newMemberName" type="text" placeholder="Contoh: Andi Wijaya" maxlength="120" required>
+                    </div>
+                    <div class="field">
+                      <label for="newMemberPhone">Nomor WhatsApp *</label>
+                      <input id="newMemberPhone" type="text" placeholder="081234567899" maxlength="32" required>
+                    </div>
+                  </div>
+                  <div class="field-row-2">
+                    <div class="field">
+                      <label for="newMemberEmail">Email</label>
+                      <input id="newMemberEmail" type="email" placeholder="andi@example.com" maxlength="180">
+                    </div>
+                    <div class="field">
+                      <label for="newMemberCompany">Perusahaan</label>
+                      <input id="newMemberCompany" type="text" placeholder="PT Contoh" maxlength="120">
+                    </div>
+                  </div>
+                  <div class="field-row-2">
+                    <div class="field">
+                      <label for="newMemberCity">Kota</label>
+                      <input id="newMemberCity" type="text" placeholder="Surabaya" maxlength="80">
+                    </div>
+                    <div class="field">
+                      <label for="newMemberTags">Tags (koma)</label>
+                      <input id="newMemberTags" type="text" placeholder="lead, vip">
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label for="newMemberNotes">Catatan</label>
+                    <input id="newMemberNotes" type="text" placeholder="Catatan opsional" maxlength="500">
+                  </div>
+                  <div class="field">
+                    <label class="inline-check" for="newMemberAttachIfExists">
+                      <input id="newMemberAttachIfExists" type="checkbox" checked>
+                      <span>Jika nomor sudah ada di daftar contact, langsung masukkan ke grup ini</span>
+                    </label>
+                  </div>
+                  <div class="modal-actions">
+                    <button id="submitNewMemberBtn" type="submit" class="primary">Simpan &amp; Masukkan ke Grup</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal Edit Grup Contact -->
+  <div id="editGroupModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>Edit Grup Contact</h3>
+      <form id="editGroupForm">
+        <div class="field">
+          <label for="editGroupName">Nama Grup *</label>
+          <input id="editGroupName" type="text" maxlength="80" required>
+        </div>
+        <div class="field">
+          <label for="editGroupDescription">Deskripsi (opsional)</label>
+          <textarea id="editGroupDescription" rows="3" maxlength="300" placeholder="Keterangan singkat tentang grup ini..."></textarea>
+        </div>
+        <div class="field">
+          <label>Warna Badge</label>
+          <input type="hidden" id="editGroupColor" value="#25d366">
+          <div id="editGroupColorSwatches" class="color-swatches"></div>
+        </div>
+        <div id="editGroupMessage" class="status-msg"></div>
+        <div class="modal-actions">
+          <button id="cancelEditGroupBtn" type="button">Batal</button>
+          <button id="saveEditGroupBtn" type="submit" class="primary">Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/assets/layout.js"></script>
+  <script>
+    const GROUP_COLORS = [
+      '#25d366', '#10b981', '#06b6d4', '#3b82f6',
+      '#6366f1', '#8b5cf6', '#ec4899', '#f59e0b',
+      '#f97316', '#ef4444'
+    ];
+
+    const pathParts = window.location.pathname.split('/').filter(Boolean);
+    const groupId = decodeURIComponent(pathParts[pathParts.length - 1] || '');
+
+    let groupDetail = null;
+    let allContacts = [];
+    const selectedCurrentMemberIds = new Set();
+    const selectedAvailableContactIds = new Set();
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function setMsg(el, text, type = '') {
+      if (!el) return;
+      el.textContent = text || '';
+      el.className = type ? `status-msg ${type}` : 'status-msg';
+    }
+
+    function formatDate(iso) {
+      if (!iso) return '-';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return '-';
+      return d.toLocaleString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    }
+
+    async function apiFetch(url, options = {}) {
+      const headers = { ...(options.headers || {}) };
+      if (options.body && !(options.body instanceof FormData)) {
+        headers['Content-Type'] = 'application/json';
+      }
+      const res = await fetch(url, { credentials: 'same-origin', ...options, headers });
+      if (res.status === 401) {
+        window.location.replace('/login');
+        throw new Error('Sesi berakhir.');
+      }
+      const body = await res.json();
+      if (!res.ok || body.success !== true) {
+        throw new Error(body.message || 'Permintaan gagal diproses.');
+      }
+      return body;
+    }
+
+    function renderColorSwatches(selectedColor) {
+      const container = document.getElementById('editGroupColorSwatches');
+      const hidden = document.getElementById('editGroupColor');
+      const active = selectedColor || '#25d366';
+      hidden.value = active;
+      container.innerHTML = GROUP_COLORS.map((color) => `
+        <button
+          type="button"
+          class="color-swatch ${color.toLowerCase() === active.toLowerCase() ? 'active' : ''}"
+          style="background: ${color};"
+          data-color="${color}"
+          title="${color}"
+        ></button>
+      `).join('');
+    }
+
+    document.getElementById('editGroupColorSwatches').addEventListener('click', (e) => {
+      const btn = e.target.closest('.color-swatch');
+      if (!btn) return;
+      renderColorSwatches(btn.getAttribute('data-color'));
+    });
+
+    function renderGroupHero() {
+      if (!groupDetail) return;
+      const count = (groupDetail.members || []).length;
+      document.title = `${groupDetail.name} - Detail Grup Contact`;
+      document.getElementById('groupColorBadge').style.background = groupDetail.color || '#25d366';
+      document.getElementById('groupNameTitle').textContent = groupDetail.name;
+      document.getElementById('groupMemberCountBadge').textContent = `${count} member`;
+      document.getElementById('manageMembersSummary').textContent = `${count} member terdaftar`;
+      document.getElementById('groupIdText').textContent = groupDetail.id;
+      document.getElementById('groupUpdatedText').textContent = `Diperbarui: ${formatDate(groupDetail.updated_at)}`;
+
+      const descEl = document.getElementById('groupDescText');
+      if (groupDetail.description) {
+        descEl.textContent = groupDetail.description;
+        descEl.classList.remove('hidden');
+      } else {
+        descEl.textContent = '';
+        descEl.classList.add('hidden');
+      }
+
+      document.getElementById('broadcastLink').href = `/broadcast?groupId=${encodeURIComponent(groupDetail.id)}`;
+      document.getElementById('exportCsvLink').href = `/api/contact-groups/${encodeURIComponent(groupDetail.id)}/export`;
+    }
+
+    function getFilteredCurrentMembers() {
+      const members = groupDetail?.members || [];
+      const q = document.getElementById('currentMembersSearch').value.trim().toLowerCase();
+      if (!q) return members;
+      return members.filter(
+        (m) =>
+          (m.name && m.name.toLowerCase().includes(q)) ||
+          (m.phone && m.phone.toLowerCase().includes(q)) ||
+          (m.company && m.company.toLowerCase().includes(q)) ||
+          (m.city && m.city.toLowerCase().includes(q))
+      );
+    }
+
+    function updateCurrentMembersSelectionUI() {
+      const visible = getFilteredCurrentMembers();
+      const selectAll = document.getElementById('selectAllCurrentMembers');
+      const bulkBtn = document.getElementById('bulkRemoveMembersBtn');
+      bulkBtn.textContent = `Keluarkan Terpilih (${selectedCurrentMemberIds.size})`;
+      bulkBtn.disabled = selectedCurrentMemberIds.size === 0;
+      selectAll.checked =
+        visible.length > 0 && visible.every((m) => selectedCurrentMemberIds.has(m.id));
+    }
+
+    function renderCurrentMembers() {
+      const listEl = document.getElementById('currentMembersList');
+      const filtered = getFilteredCurrentMembers();
+      const total = (groupDetail?.members || []).length;
+      document.getElementById('currentMembersFilteredLabel').textContent =
+        filtered.length === total ? `${total} member` : `${filtered.length} dari ${total} member`;
+
+      if (!filtered.length) {
+        listEl.innerHTML = `<div class="muted" style="padding: 16px; text-align: center;">${
+          total === 0 ? 'Belum ada member di grup ini.' : 'Tidak ada member yang cocok.'
+        }</div>`;
+        updateCurrentMembersSelectionUI();
+        return;
+      }
+
+      listEl.innerHTML = filtered.map((m) => {
+        const checked = selectedCurrentMemberIds.has(m.id);
+        const waBadge =
+          m.wa_verified === true
+            ? '<span class="badge badge-valid">WA Aktif</span>'
+            : m.wa_verified === false
+              ? '<span class="badge badge-invalid">WA Invalid</span>'
+              : '';
+        const dndBadge = m.is_unsubscribed ? '<span class="badge badge-dnd">Opt-out</span>' : '';
+        const metaParts = [m.company, m.city].filter(Boolean).join(' • ');
+
+        return `
+          <div class="member-row ${checked ? 'selected' : ''}">
+            <div class="member-row-left">
+              <input type="checkbox" class="current-member-cb" data-id="${escapeHtml(m.id)}" ${checked ? 'checked' : ''}>
+              <div class="member-info">
+                <div class="member-name">
+                  <span>${escapeHtml(m.name)}</span>
+                  ${waBadge}
+                  ${dndBadge}
+                </div>
+                <div class="mono muted">${escapeHtml(m.phone)}</div>
+                ${metaParts ? `<div class="muted">${escapeHtml(metaParts)}</div>` : ''}
+              </div>
+            </div>
+            <button type="button" class="danger sm remove-single-member-btn" data-id="${escapeHtml(m.id)}">Keluarkan</button>
+          </div>
+        `;
+      }).join('');
+
+      updateCurrentMembersSelectionUI();
+    }
+
+    function getAvailableContacts() {
+      const memberIds = new Set((groupDetail?.members || []).map((m) => m.id));
+      const q = document.getElementById('availableContactsSearch').value.trim().toLowerCase();
+      return allContacts.filter((c) => {
+        if (memberIds.has(c.id)) return false;
+        if (!q) return true;
+        return (
+          (c.name && c.name.toLowerCase().includes(q)) ||
+          (c.phone && c.phone.toLowerCase().includes(q)) ||
+          (c.company && c.company.toLowerCase().includes(q))
+        );
+      });
+    }
+
+    function updateAvailableSelectionUI() {
+      const visible = getAvailableContacts();
+      const selectAll = document.getElementById('selectAllAvailable');
+      const addBtn = document.getElementById('addSelectedMembersBtn');
+      addBtn.textContent = `Tambahkan ke Grup (${selectedAvailableContactIds.size})`;
+      addBtn.disabled = selectedAvailableContactIds.size === 0;
+      selectAll.checked =
+        visible.length > 0 && visible.every((c) => selectedAvailableContactIds.has(c.id));
+    }
+
+    function renderAvailableContacts() {
+      const listEl = document.getElementById('availableContactsList');
+      const available = getAvailableContacts();
+      document.getElementById('availableContactsCount').textContent = `${available.length} tersedia`;
+
+      if (!available.length) {
+        listEl.innerHTML = '<div class="muted" style="padding: 16px; text-align: center;">Semua contact sudah menjadi member grup ini atau tidak ditemukan.</div>';
+        updateAvailableSelectionUI();
+        return;
+      }
+
+      listEl.innerHTML = available.map((c) => {
+        const checked = selectedAvailableContactIds.has(c.id);
+        return `
+          <label class="member-row ${checked ? 'selected' : ''}" style="cursor: pointer;">
+            <div class="member-row-left">
+              <input type="checkbox" class="available-contact-cb" data-id="${escapeHtml(c.id)}" ${checked ? 'checked' : ''}>
+              <div class="member-info">
+                <div class="member-name">${escapeHtml(c.name)}</div>
+                <div class="mono muted">${escapeHtml(c.phone)}</div>
+              </div>
+            </div>
+          </label>
+        `;
+      }).join('');
+
+      updateAvailableSelectionUI();
+    }
+
+    async function loadDetail() {
+      const pageMsg = document.getElementById('pageMessage');
+      setMsg(pageMsg, '');
+      try {
+        const [groupRes, contactsRes] = await Promise.all([
+          apiFetch(`/api/contact-groups/${encodeURIComponent(groupId)}`),
+          apiFetch('/api/contacts'),
+        ]);
+        groupDetail = groupRes.data;
+        allContacts = contactsRes.data || [];
+        renderGroupHero();
+        renderCurrentMembers();
+        renderAvailableContacts();
+      } catch (error) {
+        setMsg(pageMsg, error.message, 'error');
+        document.getElementById('groupNameTitle').textContent = 'Grup tidak ditemukan';
+        document.getElementById('currentMembersList').innerHTML =
+          '<div class="muted" style="padding: 16px; text-align: center;">Gagal memuat data grup.</div>';
+      }
+    }
+
+    // --- Hero Action Buttons ---
+    document.getElementById('scrollMembersBtn').addEventListener('click', () => {
+      document.getElementById('manageMembersSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      document.getElementById('currentMembersSearch').focus();
+    });
+
+    document.getElementById('verifyGroupWaBtn').addEventListener('click', async () => {
+      if (!groupDetail) return;
+      const btn = document.getElementById('verifyGroupWaBtn');
+      const msg = document.getElementById('pageMessage');
+      btn.disabled = true;
+      setMsg(msg, 'Memverifikasi nomor WhatsApp seluruh member grup...');
+      try {
+        const res = await apiFetch(
+          `/api/contact-groups/${encodeURIComponent(groupDetail.id)}/verify-whatsapp`,
+          { method: 'POST' }
+        );
+        if (res.data?.group) {
+          groupDetail = res.data.group;
+          renderGroupHero();
+          renderCurrentMembers();
+        } else {
+          await loadDetail();
+        }
+        setMsg(msg, res.message, 'success');
+      } catch (error) {
+        setMsg(msg, error.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('editGroupBtn').addEventListener('click', () => {
+      if (!groupDetail) return;
+      document.getElementById('editGroupName').value = groupDetail.name || '';
+      document.getElementById('editGroupDescription').value = groupDetail.description || '';
+      renderColorSwatches(groupDetail.color || '#25d366');
+      setMsg(document.getElementById('editGroupMessage'), '');
+      document.getElementById('editGroupModal').classList.add('open');
+      document.getElementById('editGroupName').focus();
+    });
+
+    function closeEditGroupModal() {
+      document.getElementById('editGroupModal').classList.remove('open');
+    }
+
+    document.getElementById('cancelEditGroupBtn').addEventListener('click', closeEditGroupModal);
+    document.getElementById('editGroupModal').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeEditGroupModal();
+    });
+
+    document.getElementById('editGroupForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!groupDetail) return;
+      const btn = document.getElementById('saveEditGroupBtn');
+      const msg = document.getElementById('editGroupMessage');
+      const payload = {
+        name: document.getElementById('editGroupName').value.trim(),
+        description: document.getElementById('editGroupDescription').value.trim() || null,
+        color: document.getElementById('editGroupColor').value || '#25d366',
+      };
+      btn.disabled = true;
+      setMsg(msg, 'Menyimpan perubahan...');
+      try {
+        await apiFetch(`/api/contact-groups/${encodeURIComponent(groupDetail.id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        });
+        closeEditGroupModal();
+        await loadDetail();
+        setMsg(document.getElementById('pageMessage'), 'Grup contact berhasil diperbarui.', 'success');
+      } catch (error) {
+        setMsg(msg, error.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('deleteGroupBtn').addEventListener('click', async () => {
+      if (!groupDetail) return;
+      const count = (groupDetail.members || []).length;
+      if (!confirm(`Hapus grup "${groupDetail.name} (${count} member)"? Contact yang ada di dalam grup tidak akan ikut terhapus.`)) {
+        return;
+      }
+      const btn = document.getElementById('deleteGroupBtn');
+      btn.disabled = true;
+      try {
+        await apiFetch(`/api/contact-groups/${encodeURIComponent(groupDetail.id)}`, { method: 'DELETE' });
+        window.location.replace('/contacts?tab=groups');
+      } catch (error) {
+        setMsg(document.getElementById('pageMessage'), error.message, 'error');
+        btn.disabled = false;
+      }
+    });
+
+    // --- Sub-tabs Tambah Member ---
+    document.querySelectorAll('.sub-tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.getAttribute('data-subtab');
+        document.querySelectorAll('.sub-tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        document.getElementById('subtabExisting').classList.toggle('active', target === 'existing');
+        document.getElementById('subtabNew').classList.toggle('active', target === 'new');
+      });
+    });
+
+    // --- Member List Events ---
+    document.getElementById('currentMembersSearch').addEventListener('input', renderCurrentMembers);
+    document.getElementById('availableContactsSearch').addEventListener('input', renderAvailableContacts);
+
+    document.getElementById('currentMembersList').addEventListener('change', (e) => {
+      const cb = e.target.closest('.current-member-cb');
+      if (!cb) return;
+      const id = cb.getAttribute('data-id');
+      if (!id) return;
+      if (cb.checked) selectedCurrentMemberIds.add(id);
+      else selectedCurrentMemberIds.delete(id);
+      const row = cb.closest('.member-row');
+      if (row) row.classList.toggle('selected', cb.checked);
+      updateCurrentMembersSelectionUI();
+    });
+
+    document.getElementById('currentMembersList').addEventListener('click', async (e) => {
+      const btn = e.target.closest('.remove-single-member-btn');
+      if (!btn || !groupDetail) return;
+      const contactId = btn.getAttribute('data-id');
+      if (!contactId) return;
+      const msg = document.getElementById('manageMembersMessage');
+      btn.disabled = true;
+      try {
+        const res = await apiFetch(
+          `/api/contact-groups/${encodeURIComponent(groupDetail.id)}/members/${encodeURIComponent(contactId)}`,
+          { method: 'DELETE' }
+        );
+        groupDetail = res.data.group;
+        selectedCurrentMemberIds.delete(contactId);
+        setMsg(msg, res.message, 'success');
+        renderGroupHero();
+        renderCurrentMembers();
+        renderAvailableContacts();
+      } catch (error) {
+        setMsg(msg, error.message, 'error');
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('selectAllCurrentMembers').addEventListener('change', (e) => {
+      const checked = e.target.checked;
+      for (const m of getFilteredCurrentMembers()) {
+        if (checked) selectedCurrentMemberIds.add(m.id);
+        else selectedCurrentMemberIds.delete(m.id);
+      }
+      renderCurrentMembers();
+    });
+
+    document.getElementById('bulkRemoveMembersBtn').addEventListener('click', async () => {
+      if (!groupDetail || selectedCurrentMemberIds.size === 0) return;
+      const ids = Array.from(selectedCurrentMemberIds);
+      const msg = document.getElementById('manageMembersMessage');
+      if (!confirm(`Keluarkan ${ids.length} member terpilih dari grup "${groupDetail.name}"?`)) return;
+      try {
+        const res = await apiFetch(
+          `/api/contact-groups/${encodeURIComponent(groupDetail.id)}/members/remove`,
+          {
+            method: 'POST',
+            body: JSON.stringify({ contactIds: ids }),
+          }
+        );
+        groupDetail = res.data.group;
+        selectedCurrentMemberIds.clear();
+        setMsg(msg, res.message, 'success');
+        renderGroupHero();
+        renderCurrentMembers();
+        renderAvailableContacts();
+      } catch (error) {
+        setMsg(msg, error.message, 'error');
+      }
+    });
+
+    document.getElementById('availableContactsList').addEventListener('change', (e) => {
+      const cb = e.target.closest('.available-contact-cb');
+      if (!cb) return;
+      const id = cb.getAttribute('data-id');
+      if (!id) return;
+      if (cb.checked) selectedAvailableContactIds.add(id);
+      else selectedAvailableContactIds.delete(id);
+      const row = cb.closest('.member-row');
+      if (row) row.classList.toggle('selected', cb.checked);
+      updateAvailableSelectionUI();
+    });
+
+    document.getElementById('selectAllAvailable').addEventListener('change', (e) => {
+      const checked = e.target.checked;
+      for (const c of getAvailableContacts()) {
+        if (checked) selectedAvailableContactIds.add(c.id);
+        else selectedAvailableContactIds.delete(c.id);
+      }
+      renderAvailableContacts();
+    });
+
+    document.getElementById('addSelectedMembersBtn').addEventListener('click', async () => {
+      if (!groupDetail || selectedAvailableContactIds.size === 0) return;
+      const btn = document.getElementById('addSelectedMembersBtn');
+      const msg = document.getElementById('manageMembersMessage');
+      btn.disabled = true;
+      setMsg(msg, 'Menambahkan member ke grup...');
+      try {
+        const res = await apiFetch(
+          `/api/contact-groups/${encodeURIComponent(groupDetail.id)}/members`,
+          {
+            method: 'POST',
+            body: JSON.stringify({ contactIds: Array.from(selectedAvailableContactIds) }),
+          }
+        );
+        groupDetail = res.data.group;
+        selectedAvailableContactIds.clear();
+        setMsg(msg, res.message, 'success');
+        renderGroupHero();
+        renderCurrentMembers();
+        renderAvailableContacts();
+      } catch (error) {
+        setMsg(msg, error.message, 'error');
+      } finally {
+        updateAvailableSelectionUI();
+      }
+    });
+
+    document.getElementById('newMemberContactForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!groupDetail) return;
+      const btn = document.getElementById('submitNewMemberBtn');
+      const msg = document.getElementById('manageMembersMessage');
+      const payload = {
+        name: document.getElementById('newMemberName').value.trim(),
+        phone: document.getElementById('newMemberPhone').value.trim(),
+        email: document.getElementById('newMemberEmail').value.trim() || null,
+        company: document.getElementById('newMemberCompany').value.trim() || null,
+        city: document.getElementById('newMemberCity').value.trim() || null,
+        notes: document.getElementById('newMemberNotes').value.trim() || null,
+        tags: document.getElementById('newMemberTags').value.trim() || null,
+        attachIfExists: document.getElementById('newMemberAttachIfExists').checked,
+      };
+      btn.disabled = true;
+      setMsg(msg, 'Menyimpan contact dan menambahkan ke grup...');
+      try {
+        const res = await apiFetch(
+          `/api/contact-groups/${encodeURIComponent(groupDetail.id)}/members/new-contact`,
+          {
+            method: 'POST',
+            body: JSON.stringify(payload),
+          }
+        );
+        document.getElementById('newMemberContactForm').reset();
+        document.getElementById('newMemberAttachIfExists').checked = true;
+        setMsg(msg, res.message, 'success');
+        await loadDetail();
+      } catch (error) {
+        setMsg(msg, error.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    initAppLayout({
+      title: 'Detail Grup Contact',
+      subtitle: 'Kelola info grup, member, verifikasi WA, export CSV, dan broadcast',
+    }).then(() => loadDetail());
+  </script>
+</body>
+</html>

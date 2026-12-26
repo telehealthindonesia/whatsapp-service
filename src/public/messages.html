@@ -134,13 +134,8 @@
       display: grid;
       grid-template-columns: 290px minmax(0, 1fr);
       gap: 16px;
-      align-items: start;
-    }
-
-    @media (max-width: 960px) {
-      .messages-layout {
-        grid-template-columns: 1fr;
-      }
+      align-items: stretch;
+      height: clamp(540px, calc(100vh - 330px), 820px);
     }
 
     .contacts-sidebar {
@@ -150,6 +145,8 @@
       overflow: hidden;
       display: flex;
       flex-direction: column;
+      height: 100%;
+      min-height: 0;
     }
 
     .contacts-sidebar-header {
@@ -158,6 +155,7 @@
       align-items: center;
       padding: 12px 14px;
       border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      flex-shrink: 0;
     }
 
     .contacts-sidebar-header h3 {
@@ -179,6 +177,7 @@
     .contacts-search-wrap {
       padding: 10px 12px;
       border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      flex-shrink: 0;
     }
 
     .contacts-search-wrap input {
@@ -189,18 +188,13 @@
     }
 
     .contacts-list {
-      max-height: 540px;
+      flex: 1;
+      min-height: 0;
       overflow-y: auto;
       padding: 6px;
       display: flex;
       flex-direction: column;
       gap: 4px;
-    }
-
-    @media (max-width: 960px) {
-      .contacts-list {
-        max-height: 240px;
-      }
     }
 
     .contact-item {
@@ -291,6 +285,30 @@
 
     .messages-panel {
       min-width: 0;
+      min-height: 0;
+      height: 100%;
+      background: rgba(10, 15, 29, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .messages-panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      flex-shrink: 0;
+    }
+
+    .messages-panel-header h3 {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-main);
+      margin: 0;
     }
 
     .active-contact-bar {
@@ -300,11 +318,12 @@
       flex-wrap: wrap;
       gap: 10px;
       padding: 10px 14px;
-      margin-bottom: 12px;
+      margin: 12px 12px 0;
       border-radius: 12px;
       background: rgba(16, 185, 129, 0.1);
       border: 1px solid rgba(16, 185, 129, 0.3);
       font-size: 13px;
+      flex-shrink: 0;
     }
 
     .active-contact-bar.visible {
@@ -334,10 +353,46 @@
       text-decoration: underline;
     }
 
-    .table-wrap { overflow-x: auto; }
+    .table-wrap {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+    }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); vertical-align: top; }
-    th { color: var(--text-muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px; }
+    th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); vertical-align: top; }
+    tbody tr:last-child td { border-bottom: none; }
+    th {
+      color: var(--text-muted);
+      font-weight: 500;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: rgba(12, 18, 34, 0.96);
+      backdrop-filter: blur(8px);
+    }
+
+    @media (max-width: 960px) {
+      .messages-layout {
+        grid-template-columns: 1fr;
+        height: auto;
+      }
+
+      .contacts-sidebar,
+      .messages-panel {
+        height: auto;
+      }
+
+      .contacts-list {
+        max-height: 240px;
+      }
+
+      .table-wrap {
+        max-height: 540px;
+      }
+    }
 
     .mono { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
     .muted { color: var(--text-muted); font-size: 12px; }
@@ -350,12 +405,21 @@
     .badge-failed { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
     .badge-group { background: rgba(168, 85, 247, 0.18); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.35); font-size: 10px; padding: 2px 7px; }
     .badge-personal { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.3); font-size: 10px; padding: 2px 7px; }
+    .badge-channel { background: rgba(236, 72, 153, 0.16); color: #f9a8d4; border: 1px solid rgba(236, 72, 153, 0.35); font-size: 10px; padding: 2px 7px; }
+    .badge-status { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); font-size: 10px; padding: 2px 7px; }
+    .badge-broadcast { background: rgba(20, 184, 166, 0.16); color: #5eead4; border: 1px solid rgba(20, 184, 166, 0.35); font-size: 10px; padding: 2px 7px; }
+    .badge-bot { background: rgba(99, 102, 241, 0.18); color: #a5b4fc; border: 1px solid rgba(99, 102, 241, 0.35); font-size: 10px; padding: 2px 7px; }
 
     .chat-type-tabs {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 4px;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
       padding: 8px 12px 0;
+      flex-shrink: 0;
+    }
+
+    .chat-type-tab[data-chat-type="all"] {
+      grid-column: 1 / -1;
     }
 
     .chat-type-tab {
@@ -451,8 +515,8 @@
               </select>
               <select id="limitSelect">
                 <option value="50">50 terakhir</option>
-                <option value="100">100 terakhir</option>
-                <option value="200" selected>200 terakhir</option>
+                <option value="100" selected>100 terakhir</option>
+                <option value="200">200 terakhir</option>
                 <option value="500">500 terakhir</option>
                 <option value="1000">1000 terakhir</option>
               </select>
@@ -482,9 +546,13 @@
                 <span id="uniqueContactsCount" class="contacts-count-badge">0</span>
               </div>
               <div class="chat-type-tabs" id="chatTypeTabs">
+                <button type="button" class="chat-type-tab active" data-chat-type="all">All</button>
                 <button type="button" class="chat-type-tab" data-chat-type="personal">Personal</button>
                 <button type="button" class="chat-type-tab" data-chat-type="group">Group</button>
-                <button type="button" class="chat-type-tab active" data-chat-type="all">All</button>
+                <button type="button" class="chat-type-tab" data-chat-type="channel">Channel</button>
+                <button type="button" class="chat-type-tab" data-chat-type="status">Status</button>
+                <button type="button" class="chat-type-tab" data-chat-type="broadcast" style="display:none;">Broadcast</button>
+                <button type="button" class="chat-type-tab" data-chat-type="bot" style="display:none;">Bot</button>
               </div>
               <div class="contacts-search-wrap">
                 <input id="contactSearch" type="text" placeholder="Cari nomor atau nama...">
@@ -495,6 +563,11 @@
             </aside>
 
             <div class="messages-panel">
+              <div class="messages-panel-header">
+                <h3>Daftar Pesan</h3>
+                <span id="tableCountBadge" class="contacts-count-badge">0 pesan</span>
+              </div>
+
               <div id="activeContactBar" class="active-contact-bar">
                 <div class="active-contact-info">
                   <span>Kontak dipilih:</span>
@@ -533,7 +606,7 @@
   <script>
     let allMessages = [];
     let selectedContactKey = '';
-    let selectedChatType = 'all'; // 'all' | 'personal' | 'group'
+    let selectedChatType = 'all'; // 'all' | 'personal' | 'group' | 'channel' | 'status'
 
     function toLocalDateKey(date) {
       const y = date.getFullYear();
@@ -637,20 +710,51 @@
       loadHistory();
     }
 
-    function isGroupMessage(m) {
-      return Boolean(m.isGroup) || String(m.remoteJid || '').endsWith('@g.us');
+    function getMessageChatType(m) {
+      const jid = String(m.remoteJid || '');
+      if (m.chatType === 'status' || jid === 'status@broadcast') return 'status';
+      if (m.chatType === 'broadcast' || jid.endsWith('@broadcast')) return 'broadcast';
+      if (m.chatType === 'channel' || jid.endsWith('@newsletter')) return 'channel';
+      if (m.chatType === 'bot' || jid.endsWith('@bot')) return 'bot';
+      if (m.chatType === 'group' || Boolean(m.isGroup) || jid.endsWith('@g.us')) return 'group';
+      return 'personal';
+    }
+
+    function normalizeDisplayMsgType(rawType) {
+      const t = String(rawType || 'text');
+      const map = {
+        conversation: 'text',
+        extendedTextMessage: 'text',
+        imageMessage: 'image',
+        videoMessage: 'video',
+        audioMessage: 'audio',
+        documentMessage: 'document',
+        stickerMessage: 'sticker',
+        locationMessage: 'location',
+        liveLocationMessage: 'location',
+        contactMessage: 'contact',
+        contactsArrayMessage: 'contact',
+        pollCreationMessage: 'poll',
+        pollCreationMessageV2: 'poll',
+        pollCreationMessageV3: 'poll',
+        reactionMessage: 'reaction',
+      };
+      return map[t] || t;
     }
 
     function getContactKey(m) {
       const base = String(m.phone || m.remoteJid || '').trim();
       if (!base) return '';
-      return isGroupMessage(m) ? `group:${base}` : `personal:${base}`;
+      return `${getMessageChatType(m)}:${base}`;
     }
 
-    function renderChatTypeBadge(isGroup) {
-      return isGroup
-        ? '<span class="badge badge-group">Group</span>'
-        : '<span class="badge badge-personal">Personal</span>';
+    function renderChatTypeBadge(chatType) {
+      if (chatType === 'group') return '<span class="badge badge-group">Group</span>';
+      if (chatType === 'channel') return '<span class="badge badge-channel">Channel</span>';
+      if (chatType === 'status') return '<span class="badge badge-status">Status</span>';
+      if (chatType === 'broadcast') return '<span class="badge badge-broadcast">Broadcast</span>';
+      if (chatType === 'bot') return '<span class="badge badge-bot">Bot</span>';
+      return '<span class="badge badge-personal">Personal</span>';
     }
 
     function escapeHtml(str) {
@@ -711,13 +815,10 @@
     }
 
     function getChatTypeFilteredMessages(baseMessages) {
-      if (selectedChatType === 'group') {
-        return baseMessages.filter((m) => isGroupMessage(m));
+      if (selectedChatType === 'all') {
+        return baseMessages;
       }
-      if (selectedChatType === 'personal') {
-        return baseMessages.filter((m) => !isGroupMessage(m));
-      }
-      return baseMessages;
+      return baseMessages.filter((m) => getMessageChatType(m) === selectedChatType);
     }
 
     function buildUniqueContacts(messages) {
@@ -725,27 +826,32 @@
       for (const m of messages) {
         const key = getContactKey(m);
         if (!key) continue;
-        const isGroup = isGroupMessage(m);
-        const preview = m.content || (m.mediaUrl ? `[Media: ${m.type || 'file'}]` : `[${m.type || 'pesan'}]`);
+        const chatType = getMessageChatType(m);
+        const preview = m.content || (m.mediaUrl ? `[Media: ${normalizeDisplayMsgType(m.type)}]` : `[${normalizeDisplayMsgType(m.type)}]`);
         const existing = map.get(key);
         if (!existing) {
           map.set(key, {
             key,
             phone: m.phone || m.remoteJid || key,
+            chatName: m.chatName || '',
             pushName: m.pushName || '',
-            isGroup,
+            chatType,
             count: 1,
             lastCreatedAt: m.createdAt || 0,
             lastPreview: preview,
           });
         } else {
           existing.count += 1;
+          if (!existing.chatName && m.chatName) {
+            existing.chatName = m.chatName;
+          }
           if (!existing.pushName && m.pushName) {
             existing.pushName = m.pushName;
           }
           if ((m.createdAt || 0) > existing.lastCreatedAt) {
             existing.lastCreatedAt = m.createdAt || 0;
             existing.lastPreview = preview;
+            if (m.chatName) existing.chatName = m.chatName;
             if (m.pushName) existing.pushName = m.pushName;
           }
         }
@@ -754,34 +860,57 @@
     }
 
     function updateChatTypeTabCounts(allContacts) {
-      const personalCount = allContacts.filter((c) => !c.isGroup).length;
-      const groupCount = allContacts.filter((c) => c.isGroup).length;
+      const counts = {
+        all: allContacts.length,
+        personal: allContacts.filter((c) => c.chatType === 'personal').length,
+        group: allContacts.filter((c) => c.chatType === 'group').length,
+        channel: allContacts.filter((c) => c.chatType === 'channel').length,
+        status: allContacts.filter((c) => c.chatType === 'status').length,
+        broadcast: allContacts.filter((c) => c.chatType === 'broadcast').length,
+        bot: allContacts.filter((c) => c.chatType === 'bot').length,
+      };
       const tabs = document.querySelectorAll('#chatTypeTabs .chat-type-tab');
       tabs.forEach((tab) => {
         const type = tab.getAttribute('data-chat-type');
         tab.classList.toggle('active', type === selectedChatType);
-        if (type === 'personal') tab.textContent = `Personal (${personalCount})`;
-        else if (type === 'group') tab.textContent = `Group (${groupCount})`;
-        else if (type === 'all') tab.textContent = `All (${allContacts.length})`;
+        if (type === 'broadcast' || type === 'bot') {
+          tab.style.display = counts[type] > 0 || selectedChatType === type ? '' : 'none';
+        }
+        const labels = {
+          all: 'All',
+          personal: 'Personal',
+          group: 'Group',
+          channel: 'Channel',
+          status: 'Status',
+          broadcast: 'Broadcast',
+          bot: 'Bot',
+        };
+        if (labels[type]) {
+          tab.textContent = `${labels[type]} (${counts[type] ?? 0})`;
+        }
       });
     }
 
     function renderContactItemHtml(c) {
       const isActive = selectedContactKey === c.key;
       const previewClean = String(c.lastPreview || '').replace(/\s+/g, ' ').trim();
+      const primaryTitle = c.chatName || c.phone;
+      const secondarySub = c.chatName
+        ? c.phone
+        : c.pushName || '';
       return `
         <button type="button" class="contact-item ${isActive ? 'active' : ''}" data-contact-key="${escapeHtml(c.key)}">
           <div class="contact-item-top">
             <span class="contact-title-wrap">
-              ${renderChatTypeBadge(c.isGroup)}
-              <span class="contact-title mono">${escapeHtml(c.phone)}</span>
+              ${renderChatTypeBadge(c.chatType)}
+              <span class="contact-title ${c.chatName ? '' : 'mono'}">${escapeHtml(primaryTitle)}</span>
             </span>
             <span class="contact-meta-right">
               <span class="contact-time">${formatTimeShort(c.lastCreatedAt)}</span>
               <span class="contact-msg-count">${c.count}</span>
             </span>
           </div>
-          ${c.pushName ? `<div class="contact-sub">${escapeHtml(c.pushName)}</div>` : ''}
+          ${secondarySub ? `<div class="contact-sub ${c.chatName ? 'mono' : ''}">${escapeHtml(secondarySub)}</div>` : ''}
           <div class="contact-sub">${escapeHtml(previewClean)}</div>
         </button>
       `;
@@ -807,16 +936,20 @@
         ? contacts.filter(
             (c) =>
               c.phone.toLowerCase().includes(searchQ) ||
+              (c.chatName && c.chatName.toLowerCase().includes(searchQ)) ||
               (c.pushName && c.pushName.toLowerCase().includes(searchQ))
           )
         : contacts;
 
-      const allLabel =
-        selectedChatType === 'group'
-          ? 'All Group'
-          : selectedChatType === 'personal'
-            ? 'All Personal'
-            : 'All Contacts';
+      const allLabelMap = {
+        group: 'All Group',
+        personal: 'All Personal',
+        channel: 'All Channel',
+        status: 'All Status',
+        broadcast: 'All Broadcast',
+        bot: 'All Bot',
+      };
+      const allLabel = allLabelMap[selectedChatType] || 'All Contacts';
 
       const allItemHtml = `
         <button type="button" class="contact-item ${selectedContactKey === '' ? 'active' : ''}" data-contact-key="">
@@ -840,26 +973,25 @@
 
       let groupedHtml = '';
       if (selectedChatType === 'all') {
-        const personalList = visibleContacts.filter((c) => !c.isGroup);
-        const groupList = visibleContacts.filter((c) => c.isGroup);
-
-        if (personalList.length) {
-          groupedHtml += `
-            <div class="contact-group-heading">
-              <span>Personal</span>
-              <span class="contact-group-heading-count">${personalList.length}</span>
-            </div>
-            ${personalList.map(renderContactItemHtml).join('')}
-          `;
-        }
-        if (groupList.length) {
-          groupedHtml += `
-            <div class="contact-group-heading">
-              <span>Group</span>
-              <span class="contact-group-heading-count">${groupList.length}</span>
-            </div>
-            ${groupList.map(renderContactItemHtml).join('')}
-          `;
+        const sections = [
+          { type: 'personal', label: 'Personal' },
+          { type: 'group', label: 'Group' },
+          { type: 'channel', label: 'Channel' },
+          { type: 'status', label: 'Status' },
+          { type: 'broadcast', label: 'Broadcast' },
+          { type: 'bot', label: 'Bot' },
+        ];
+        for (const sec of sections) {
+          const list = visibleContacts.filter((c) => c.chatType === sec.type);
+          if (list.length) {
+            groupedHtml += `
+              <div class="contact-group-heading">
+                <span>${sec.label}</span>
+                <span class="contact-group-heading-count">${list.length}</span>
+              </div>
+              ${list.map(renderContactItemHtml).join('')}
+            `;
+          }
         }
       } else {
         groupedHtml = visibleContacts.map(renderContactItemHtml).join('');
@@ -887,11 +1019,23 @@
 
       if (selectedContactKey) {
         const currentContact = contacts.find((c) => c.key === selectedContactKey);
+        const prefixType = selectedContactKey.split(':')[0];
+        const fallbackType = ['group', 'channel', 'status', 'broadcast', 'bot'].includes(prefixType)
+          ? prefixType
+          : 'personal';
         activeTypeBadge.innerHTML = renderChatTypeBadge(
-          currentContact ? currentContact.isGroup : selectedContactKey.startsWith('group:')
+          currentContact ? currentContact.chatType : fallbackType
         );
-        activeLabel.textContent = currentContact ? currentContact.phone : selectedContactKey;
-        activeName.textContent = currentContact && currentContact.pushName ? `(${currentContact.pushName})` : '';
+        activeLabel.textContent = currentContact
+          ? currentContact.chatName || currentContact.phone
+          : selectedContactKey;
+        activeName.textContent = currentContact
+          ? currentContact.chatName
+            ? `(${currentContact.phone})`
+            : currentContact.pushName
+              ? `(${currentContact.pushName})`
+              : ''
+          : '';
         activeBar.classList.add('visible');
       } else {
         activeTypeBadge.innerHTML = '';
@@ -899,6 +1043,8 @@
       }
 
       countBadge.textContent = `${filtered.length} pesan`;
+      const tableCountBadge = document.getElementById('tableCountBadge');
+      if (tableCountBadge) tableCountBadge.textContent = `${filtered.length} pesan`;
 
       if (!filtered.length) {
         tbody.innerHTML = '<tr><td colspan="6" class="muted">Tidak ada riwayat pesan pada tanggal ini yang cocok dengan filter.</td></tr>';
@@ -912,7 +1058,14 @@
           : '';
         const contentText = m.content || (m.mediaUrl ? `[Media: ${m.mediaUrl}]` : '-');
         const contactKey = getContactKey(m);
-        const isGroup = isGroupMessage(m);
+        const chatType = getMessageChatType(m);
+        const displayTitle = m.chatName || m.phone || m.remoteJid;
+        const senderMeta =
+          chatType === 'group' && (m.senderPhone || m.pushName)
+            ? `Pengirim: ${[m.pushName, m.senderPhone].filter(Boolean).join(' · ')}`
+            : m.chatName
+              ? m.phone || ''
+              : m.pushName || '';
 
         return `
           <tr>
@@ -920,12 +1073,12 @@
             <td><span class="badge badge-${escapeHtml(m.direction)}">${dirLabel}</span></td>
             <td>
               <div class="table-contact-head">
-                ${renderChatTypeBadge(isGroup)}
-                <a href="#" class="mono phone-link" data-contact-key="${escapeHtml(contactKey)}" title="Lihat semua pesan untuk kontak ini">${escapeHtml(m.phone || m.remoteJid)}</a>
+                ${renderChatTypeBadge(chatType)}
+                <a href="#" class="${m.chatName ? '' : 'mono '}phone-link" data-contact-key="${escapeHtml(contactKey)}" title="Lihat semua pesan untuk kontak ini">${escapeHtml(displayTitle)}</a>
               </div>
-              ${m.pushName ? `<div class="muted">${escapeHtml(m.pushName)}</div>` : ''}
+              ${senderMeta ? `<div class="muted">${escapeHtml(senderMeta)}</div>` : ''}
             </td>
-            <td class="mono">${escapeHtml(m.type || 'text')}</td>
+            <td class="mono">${escapeHtml(normalizeDisplayMsgType(m.type))}</td>
             <td>
               <div class="msg-content">${escapeHtml(contentText)}</div>
               ${errorHtml}
@@ -964,6 +1117,8 @@
       } catch (error) {
         allMessages = [];
         document.getElementById('messageCountBadge').textContent = '0 pesan';
+        const tableCountBadge = document.getElementById('tableCountBadge');
+        if (tableCountBadge) tableCountBadge.textContent = '0 pesan';
         document.getElementById('uniqueContactsCount').textContent = '0';
         contactsList.innerHTML = '<div class="contact-empty">Gagal memuat kontak.</div>';
         tbody.innerHTML = '<tr><td colspan="6" class="muted">Gagal memuat riwayat pesan.</td></tr>';
