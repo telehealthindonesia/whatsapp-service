@@ -341,6 +341,57 @@ export class MessageController {
           ? req.query.phone.trim().replace(/\D/g, '')
           : undefined;
 
+      const rawStartAt =
+        typeof req.query.startAt === 'string' && req.query.startAt.trim() !== ''
+          ? Number(req.query.startAt)
+          : undefined;
+      const rawEndAt =
+        typeof req.query.endAt === 'string' && req.query.endAt.trim() !== ''
+          ? Number(req.query.endAt)
+          : undefined;
+
+      let startAt =
+        typeof rawStartAt === 'number' && Number.isFinite(rawStartAt) && rawStartAt >= 0
+          ? rawStartAt
+          : undefined;
+      let endAt =
+        typeof rawEndAt === 'number' && Number.isFinite(rawEndAt) && rawEndAt >= 0
+          ? rawEndAt
+          : undefined;
+
+      const dateParam = typeof req.query.date === 'string' ? req.query.date.trim() : '';
+      if (startAt === undefined && endAt === undefined && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
+        const [yearStr, monthStr, dayStr] = dateParam.split('-');
+        const year = Number(yearStr);
+        const month = Number(monthStr);
+        const day = Number(dayStr);
+
+        const rawTzOffset =
+          typeof req.query.tzOffset === 'string' && req.query.tzOffset.trim() !== ''
+            ? Number(req.query.tzOffset)
+            : undefined;
+
+        if (typeof rawTzOffset === 'number' && Number.isFinite(rawTzOffset)) {
+          startAt = Date.UTC(year, month - 1, day, 0, 0, 0, 0) + rawTzOffset * 60_000;
+          endAt = Date.UTC(year, month - 1, day, 23, 59, 59, 999) + rawTzOffset * 60_000;
+        } else {
+          const dayStart = new Date(year, month - 1, day, 0, 0, 0, 0);
+          const dayEnd = new Date(year, month - 1, day, 23, 59, 59, 999);
+          if (!Number.isNaN(dayStart.getTime()) && !Number.isNaN(dayEnd.getTime())) {
+            startAt = dayStart.getTime();
+            endAt = dayEnd.getTime();
+          }
+        }
+      }
+
+      if (startAt !== undefined && endAt !== undefined && startAt > endAt) {
+        res.status(400).json({
+          success: false,
+          message: 'Parameter rentang tanggal tidak valid (startAt lebih besar dari endAt).',
+        });
+        return;
+      }
+
       // API Key atau non-admin hanya melihat riwayat pesan miliknya sendiri
       const canViewAll = !req.apiKey && isAdminRole(req.dashboardUser?.role);
       const scopeUserId = canViewAll && req.query.scope === 'all' ? undefined : ownerUserId;
@@ -348,7 +399,8 @@ export class MessageController {
       const messages = await getRecentMessages(
         Number.isNaN(limit) ? 50 : limit,
         phone,
-        scopeUserId
+        scopeUserId,
+        startAt !== undefined || endAt !== undefined ? { startAt, endAt } : undefined
       );
       res.json({
         success: true,

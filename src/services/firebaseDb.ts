@@ -148,6 +148,7 @@ export async function createOutboundMessage(input: {
       source: 'api',
       phone: extractPhone(input.remoteJid),
       remoteJid: input.remoteJid,
+      isGroup: input.remoteJid.endsWith('@g.us'),
       type: input.type,
       content: input.content ?? null,
       mediaUrl: input.mediaUrl ?? null,
@@ -403,22 +404,43 @@ export async function saveInboundMessage(input: {
   }
 }
 
+export interface MessageHistoryDateRange {
+  startAt?: number;
+  endAt?: number;
+}
+
 export async function getRecentMessages(
   limit = 50,
   phone?: string,
-  userId?: string
+  userId?: string,
+  dateRange?: MessageHistoryDateRange
 ): Promise<StoredMessageRecord[]> {
   const database = getDb();
   if (!database) return [];
 
-  const safeLimit = Math.min(Math.max(limit, 1), 200);
-  const fetchLimit = phone || userId ? Math.min(safeLimit * 4, 500) : safeLimit;
+  const safeLimit = Math.min(Math.max(limit, 1), 1000);
+  const hasStartAt = typeof dateRange?.startAt === 'number' && Number.isFinite(dateRange.startAt);
+  const hasEndAt = typeof dateRange?.endAt === 'number' && Number.isFinite(dateRange.endAt);
+  const hasDateRange = hasStartAt || hasEndAt;
 
-  const snapshot = await database
-    .ref(MESSAGES_PATH)
-    .orderByChild('createdAt')
-    .limitToLast(fetchLimit)
-    .get();
+  let snapshot;
+  if (hasDateRange) {
+    let query = database.ref(MESSAGES_PATH).orderByChild('createdAt');
+    if (hasStartAt) {
+      query = query.startAt(dateRange!.startAt!);
+    }
+    if (hasEndAt) {
+      query = query.endAt(dateRange!.endAt!);
+    }
+    snapshot = await query.get();
+  } else {
+    const fetchLimit = phone || userId ? Math.min(safeLimit * 4, 500) : safeLimit;
+    snapshot = await database
+      .ref(MESSAGES_PATH)
+      .orderByChild('createdAt')
+      .limitToLast(fetchLimit)
+      .get();
+  }
 
   const items: StoredMessageRecord[] = [];
   snapshot.forEach((child) => {
