@@ -305,14 +305,14 @@
                 <span class="session-quota-pill" id="sessionQuotaBadge">Slot: 1 / 1</span>
               </div>
               <div class="session-select-row">
-                <select id="sessionSelect" onchange="onSessionSelectChange()"></select>
-                <button type="button" class="primary" id="btnAddSession" onclick="promptCreateSession()" style="padding: 8px 12px; font-size: 12px;">+ Tambah Sesi</button>
+                <select id="sessionSelect"></select>
+                <button type="button" class="primary" id="btnAddSession" style="padding: 8px 12px; font-size: 12px;">+ Tambah Sesi</button>
               </div>
               <div class="session-mini-actions">
-                <button type="button" id="btnCopySessionId" onclick="copySelectedSessionId()">📋 Salin Session ID</button>
-                <button type="button" id="btnRenameSession" onclick="promptRenameSession()">✏️ Ubah Nama</button>
-                <button type="button" id="btnSetDefaultSession" class="hidden" onclick="setSelectedAsDefault()">⭐ Jadikan Default</button>
-                <button type="button" class="danger hidden" id="btnDeleteSession" onclick="deleteSelectedSession()">🗑️ Hapus Sesi</button>
+                <button type="button" id="btnCopySessionId">📋 Salin Session ID</button>
+                <button type="button" id="btnRenameSession">✏️ Ubah Nama</button>
+                <button type="button" id="btnSetDefaultSession" class="hidden">⭐ Jadikan Default</button>
+                <button type="button" class="danger hidden" id="btnDeleteSession">🗑️ Hapus Sesi</button>
               </div>
               <div style="margin-top: 6px; font-size: 11.5px; color: var(--text-muted); font-family: 'JetBrains Mono', monospace;">
                 Session ID: <span id="selectedSessionIdText">-</span>
@@ -324,10 +324,10 @@
             </div>
 
             <div class="actions-grid">
-              <button id="btnRefreshQr" onclick="checkStatus()">🔄 Refresh Status</button>
-              <button id="btnPairing" onclick="promptPairingCode()">🔢 Pairing Code</button>
-              <button id="btnRestart" onclick="restartService()">⚡ Restart Socket</button>
-              <button class="danger" id="btnLogout" onclick="logoutSession()">🚪 Logout Sesi</button>
+              <button id="btnRefreshQr">🔄 Refresh Status</button>
+              <button id="btnPairing">🔢 Pairing Code</button>
+              <button id="btnRestart">⚡ Restart Socket</button>
+              <button class="danger" id="btnLogout">🚪 Logout Sesi</button>
             </div>
           </div>
 
@@ -335,7 +335,7 @@
           <div class="card hidden" id="queueCard">
             <div class="card-title">
               <span>Antrean Pesan (BullMQ)</span>
-              <button style="padding: 6px 12px; font-size: 12px;" onclick="fetchQueueStatus()">Segarkan Antrean</button>
+              <button id="btnRefreshQueue" type="button" style="padding: 6px 12px; font-size: 12px;">Segarkan Antrean</button>
             </div>
 
             <div class="stats-grid">
@@ -361,7 +361,7 @@
               <span>Uji Coba Pengiriman Pesan</span>
             </div>
 
-            <form id="sendMessageForm" onsubmit="handleSendMessage(event)">
+            <form id="sendMessageForm">
               <div class="form-group">
                 <label for="sendSessionSelect">Sesi WhatsApp Pengirim</label>
                 <select id="sendSessionSelect"></select>
@@ -637,8 +637,18 @@
         const text = document.getElementById('statusText');
         const userInfo = document.getElementById('userInfo');
         const qrContainer = document.getElementById('qrContainer');
+        const btnPairing = document.getElementById('btnPairing');
 
         if (dot) dot.className = 'status-dot ' + data.status;
+        if (btnPairing) {
+          const isConnected = data.status === 'connected';
+          btnPairing.disabled = isConnected;
+          btnPairing.style.opacity = isConnected ? '0.5' : '';
+          btnPairing.style.cursor = isConnected ? 'not-allowed' : '';
+          btnPairing.title = isConnected
+            ? 'Sesi sudah terhubung. Logout terlebih dahulu jika ingin pairing nomor lain.'
+            : '';
+        }
 
         if (data.status === 'connected') {
           updateQueueCardVisibility(true);
@@ -669,10 +679,13 @@
           updateQueueCardVisibility(false);
           const lastErr = data.lastDisconnect;
           const isNormalPairingRestart = data.status === 'connecting' && lastErr && lastErr.statusCode === 515;
+          const isDuplicatePhone = data.status === 'disconnected' && lastErr && lastErr.statusCode === 409;
           if (text) {
             text.innerText = isNormalPairingRestart
               ? 'Menyelesaikan Pairing...'
-              : 'Terputus / Menghubungkan...';
+              : isDuplicatePhone
+                ? 'Pairing Ditolak (Nomor Sudah Terdaftar)'
+                : 'Terputus / Menghubungkan...';
           }
           userInfo.innerText = '';
           if (isNormalPairingRestart) {
@@ -680,6 +693,18 @@
               <div style="text-align: center;">
                 <p style="color: var(--accent-green); font-size: 15px; font-weight: 600; margin-bottom: 6px;">Pairing diterima! Menyambungkan ulang sesi...</p>
                 <p style="color: var(--text-muted); font-size: 13px;">Mohon tunggu beberapa detik, jangan klik Restart atau Logout.</p>
+              </div>
+            `;
+          } else if (isDuplicatePhone) {
+            const safeMsg = String(lastErr.message || 'Nomor WhatsApp ini sudah dipairing pada sesi lain.')
+              .replace(/&/g, '&amp;')
+              .replace(/</g, '&lt;')
+              .replace(/>/g, '&gt;');
+            qrContainer.innerHTML = `
+              <div style="text-align: center; padding: 12px 16px;">
+                <p style="color: #fca5a5; font-size: 15px; font-weight: 600; margin-bottom: 8px;">⚠️ Pairing Ditolak</p>
+                <p style="color: #fecaca; font-size: 13px; line-height: 1.5; margin-bottom: 10px;">${safeMsg}</p>
+                <p style="color: var(--text-muted); font-size: 12px;">Klik tombol <b>Restart</b> untuk menampilkan QR baru dan pairing dengan nomor WhatsApp lain.</p>
               </div>
             `;
           } else {
@@ -774,7 +799,7 @@
             ${safeCode}
           </div>
           <div style="margin-bottom: 12px;">
-            <button type="button" onclick="copyPairingCode('${safeCode}')" style="padding: 7px 14px; font-size: 12px;">📋 Salin Kode</button>
+            <button type="button" data-copy-pairing-code="${safeCode}" style="padding: 7px 14px; font-size: 12px;">📋 Salin Kode</button>
           </div>
           <p style="color: var(--text-muted); font-size: 12px; line-height: 1.5; max-width: 340px; margin: 0 auto;">
             Buka WhatsApp di ponsel &gt; <b>Perangkat Tertaut</b> &gt; <b>Tautkan Perangkat</b> &gt; pilih <b>Tautkan dengan nomor telepon saja</b>.
@@ -897,6 +922,25 @@
         logBox.innerText = 'Error: ' + err.message;
       }
     }
+
+    document.getElementById('sessionSelect').addEventListener('change', onSessionSelectChange);
+    document.getElementById('btnAddSession').addEventListener('click', promptCreateSession);
+    document.getElementById('btnCopySessionId').addEventListener('click', copySelectedSessionId);
+    document.getElementById('btnRenameSession').addEventListener('click', promptRenameSession);
+    document.getElementById('btnSetDefaultSession').addEventListener('click', setSelectedAsDefault);
+    document.getElementById('btnDeleteSession').addEventListener('click', deleteSelectedSession);
+    document.getElementById('btnRefreshQr').addEventListener('click', checkStatus);
+    document.getElementById('btnPairing').addEventListener('click', promptPairingCode);
+    document.getElementById('btnRestart').addEventListener('click', restartService);
+    document.getElementById('btnLogout').addEventListener('click', logoutSession);
+    document.getElementById('btnRefreshQueue').addEventListener('click', fetchQueueStatus);
+    document.getElementById('sendMessageForm').addEventListener('submit', handleSendMessage);
+    document.getElementById('qrContainer').addEventListener('click', (event) => {
+      const btn = event.target.closest('button[data-copy-pairing-code]');
+      if (btn && btn.dataset.copyPairingCode) {
+        copyPairingCode(btn.dataset.copyPairingCode);
+      }
+    });
 
     initAppLayout({
       title: 'Dashboard WhatsApp',

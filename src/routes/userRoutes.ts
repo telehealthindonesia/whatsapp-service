@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireAdminSession, revokeUserSessions } from '../services/dashboardAuth.js';
+import { invalidateApiKeyCache, updateApiKeysStatusForUser } from '../services/apiKeyService.js';
 import {
   USER_ROLES,
   USER_STATUSES,
@@ -141,6 +142,13 @@ router.patch('/:id', async (req, res) => {
     await revokeUserSessions(targetId);
   }
 
+  // Suspend API Key aktif milik user bila akun dinonaktifkan, atau refresh cache bila role berubah
+  if (payload.status === 'suspend' || payload.status === 'pending') {
+    await updateApiKeysStatusForUser(targetId, 'suspend');
+  } else if (payload.role !== undefined || payload.status !== undefined) {
+    invalidateApiKeyCache();
+  }
+
   res.json({
     success: true,
     message: 'User berhasil diperbarui.',
@@ -156,6 +164,7 @@ router.delete('/:id', async (req, res) => {
 
   await deleteUser(targetId);
   await revokeUserSessions(targetId);
+  await updateApiKeysStatusForUser(targetId, 'revoke');
   res.json({
     success: true,
     message: 'User berhasil dihapus.',

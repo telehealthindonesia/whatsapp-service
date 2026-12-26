@@ -9,6 +9,8 @@ export interface WaSessionRecord {
   name: string;
   session_key: string;
   is_default: boolean;
+  wa_phone?: string | null;
+  wa_name?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -40,6 +42,7 @@ const USER_WA_SESSIONS_PATH = 'whatsapp/userWaSessions';
 // Fallback in-memory storage jika Firebase RTDB tidak dikonfigurasi
 const memorySessions = new Map<string, WaSessionRecord>();
 const memoryUserIndex = new Map<string, Set<string>>();
+let pairedPhoneListenerAttached = false;
 
 function generateSessionId(): string {
   return `ses_${crypto.randomBytes(8).toString('hex')}`;
@@ -53,6 +56,8 @@ function normalizeRecord(id: string, val: Partial<WaSessionRecord>): WaSessionRe
     name: (val.name || 'Sesi Utama').trim(),
     session_key: val.session_key || id,
     is_default: Boolean(val.is_default),
+    wa_phone: typeof val.wa_phone === 'string' && val.wa_phone.trim() ? val.wa_phone.trim() : null,
+    wa_name: typeof val.wa_name === 'string' && val.wa_name.trim() ? val.wa_name.trim() : null,
     created_at: val.created_at || new Date(0).toISOString(),
     updated_at: val.updated_at || val.created_at || new Date(0).toISOString(),
   };
@@ -78,6 +83,9 @@ async function fetchSessionRaw(id: string): Promise<WaSessionRecord | null> {
 
 async function saveSessionRecord(record: WaSessionRecord): Promise<void> {
   whatsAppCore.registerSessionOwner(record.session_key, record.user_id);
+  if (record.wa_phone !== undefined) {
+    whatsAppCore.registerSessionPhone(record.session_key, record.wa_phone ?? null);
+  }
   const db = getFirebaseDatabase();
   if (!db) {
     memorySessions.set(record.id, record);
@@ -120,6 +128,7 @@ async function listRawUserSessions(userId: string): Promise<WaSessionRecord[]> {
   );
   for (const item of valid) {
     whatsAppCore.registerSessionOwner(item.session_key, item.user_id);
+    whatsAppCore.registerSessionPhone(item.session_key, item.wa_phone ?? null);
   }
   return sortSessions(valid);
 }
@@ -130,6 +139,7 @@ export async function listAllWaSessions(): Promise<WaSessionRecord[]> {
     const items = Array.from(memorySessions.values());
     for (const item of items) {
       whatsAppCore.registerSessionOwner(item.session_key, item.user_id);
+      whatsAppCore.registerSessionPhone(item.session_key, item.wa_phone ?? null);
     }
     return sortSessions(items);
   }
@@ -141,12 +151,61 @@ export async function listAllWaSessions(): Promise<WaSessionRecord[]> {
     if (!val || !child.key) return;
     const rec = normalizeRecord(child.key, val);
     whatsAppCore.registerSessionOwner(rec.session_key, rec.user_id);
+    whatsAppCore.registerSessionPhone(rec.session_key, rec.wa_phone ?? null);
     items.push(rec);
   });
   return sortSessions(items);
 }
 
+export async function syncSessionPairedPhone(
+  sessionKey: string,
+  phoneNumber: string | null,
+  waName: string | null
+): Promise<void> {
+  try {
+    const all = await listAllWaSessions();
+    const target = all.find((s) => s.session_key === sessionKey || s.id === sessionKey);
+    if (!target) return;
+
+    const nextPhone = phoneNumber || null;
+    const nextName = phoneNumber ? waName || null : null;
+    if (target.wa_phone === nextPhone && target.wa_name === nextName) {
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const db = getFirebaseDatabase();
+    if (!db) {
+      memorySessions.set(target.id, {
+        ...target,
+        wa_phone: nextPhone,
+        wa_name: nextName,
+        updated_at: nowIso,
+      });
+      return;
+    }
+
+    await db.ref().update({
+      [`${WA_SESSIONS_PATH}/${target.id}/wa_phone`]: nextPhone,
+      [`${WA_SESSIONS_PATH}/${target.id}/wa_name`]: nextName,
+      [`${WA_SESSIONS_PATH}/${target.id}/updated_at`]: nowIso,
+    });
+  } catch (err) {
+    logger.warn(
+      { sessionKey, error: err instanceof Error ? err.message : err },
+      'Failed to persist wa_phone for WhatsApp session'
+    );
+  }
+}
+
 export async function hydrateSessionOwners(): Promise<void> {
+  if (!pairedPhoneListenerAttached) {
+    pairedPhoneListenerAttached = true;
+    whatsAppCore.onPairedPhoneChange((sessionKey, phoneNumber, waName) => {
+      void syncSessionPairedPhone(sessionKey, phoneNumber, waName);
+    });
+  }
+
   try {
     const all = await listAllWaSessions();
     if (all.length > 0) {

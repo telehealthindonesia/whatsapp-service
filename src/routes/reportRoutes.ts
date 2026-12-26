@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { resolveRequestUserId } from '../middlewares/auth.js';
-import { isAdminRole, requireWriteRole } from '../services/dashboardAuth.js';
+import { isAdminRole, requireAdminSession } from '../services/dashboardAuth.js';
 import {
   getDailyReports,
   getMonthlyReports,
@@ -91,14 +91,44 @@ router.get('/monthly', async (req, res, next) => {
   }
 });
 
-router.post('/sync', requireWriteRole, async (_req, res, next) => {
+const MANUAL_SYNC_COOLDOWN_MS = 60_000;
+let lastManualSyncAt = 0;
+let manualSyncInFlight = false;
+
+router.post('/sync', requireAdminSession, async (_req, res, next) => {
   try {
-    const meta = await syncMessageReports('manual');
-    res.json({
-      success: true,
-      message: 'Laporan statistik pesan berhasil disinkronkan ke database.',
-      meta,
-    });
+    if (manualSyncInFlight) {
+      res.status(409).json({
+        success: false,
+        message: 'Sinkronisasi laporan sedang berjalan. Mohon tunggu hingga selesai.',
+      });
+      return;
+    }
+
+    const now = Date.now();
+    const elapsed = now - lastManualSyncAt;
+    if (elapsed < MANUAL_SYNC_COOLDOWN_MS) {
+      const waitSec = Math.ceil((MANUAL_SYNC_COOLDOWN_MS - elapsed) / 1000);
+      res.setHeader('Retry-After', String(waitSec));
+      res.status(429).json({
+        success: false,
+        message: `Sinkronisasi manual dibatasi 1 kali per menit. Coba lagi dalam ${waitSec} detik.`,
+      });
+      return;
+    }
+
+    manualSyncInFlight = true;
+    try {
+      const meta = await syncMessageReports('manual');
+      lastManualSyncAt = Date.now();
+      res.json({
+        success: true,
+        message: 'Laporan statistik pesan berhasil disinkronkan ke database.',
+        meta,
+      });
+    } finally {
+      manualSyncInFlight = false;
+    }
   } catch (error) {
     next(error);
   }

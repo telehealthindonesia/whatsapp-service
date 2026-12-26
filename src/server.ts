@@ -15,11 +15,12 @@ import midtransWebhookRoutes from './routes/midtransWebhookRoutes.js';
 import { getDashboardSession, hasDashboardSession, isAdminRole } from './services/dashboardAuth.js';
 import { hasActiveSubscriptionForUser } from './services/quotaService.js';
 import { getMidtransOrigins } from './services/midtransService.js';
-import { swaggerSpec } from './docs/swagger.js';
+import { getSwaggerSpecForRole } from './docs/swagger.js';
 import { initReportScheduler } from './queues/reportScheduler.js';
 import { initSubscriptionScheduler } from './queues/subscriptionScheduler.js';
 import { hydrateSessionOwners } from './services/waSessionService.js';
 
+import crypto from 'node:crypto';
 import fs from 'fs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -39,13 +40,16 @@ app.use((req, res, next) => {
   res.setHeader('X-XSS-Protection', '0');
 
   // Content-Security-Policy (kompatibel dengan Google Sign-In, Midtrans Snap, Google Fonts, dan QR data: URI)
+  // Menggunakan per-request cryptographic nonce untuk script-src tanpa 'unsafe-inline'
   if (!req.path.startsWith('/api-docs')) {
+    const cspNonce = crypto.randomBytes(16).toString('base64');
+    res.locals.cspNonce = cspNonce;
     const { snapOrigin, apiOrigin } = getMidtransOrigins();
     res.setHeader(
       'Content-Security-Policy',
       [
         "default-src 'self'",
-        `script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client ${snapOrigin}`,
+        `script-src 'self' 'nonce-${cspNonce}' https://accounts.google.com/gsi/client ${snapOrigin}`,
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style",
         "font-src 'self' https://fonts.gstatic.com",
         `img-src 'self' data: https://*.googleusercontent.com ${snapOrigin}`,
@@ -91,9 +95,30 @@ if (!fs.existsSync(publicDir)) {
   publicDir = path.join(process.cwd(), 'src', 'public');
 }
 
-app.get('/login', (_req, res) => {
+// Cache template HTML di production agar injeksi CSP nonce tetap cepat
+const htmlTemplateCache = new Map<string, string>();
+
+function sendHtmlWithNonce(res: express.Response, filePath: string): void {
+  let html = config.nodeEnv === 'production' ? htmlTemplateCache.get(filePath) : undefined;
+  if (html === undefined) {
+    html = fs.readFileSync(filePath, 'utf8');
+    if (config.nodeEnv === 'production') {
+      htmlTemplateCache.set(filePath, html);
+    }
+  }
+
+  const nonce = typeof res.locals.cspNonce === 'string' ? res.locals.cspNonce : '';
+  const rendered = nonce
+    ? html.replace(/<script(?=\s|>)/gi, `<script nonce="${nonce}"`)
+    : html;
+
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
-  res.sendFile(path.join(publicDir, 'login.html'));
+  res.send(rendered);
+}
+
+app.get('/login', (_req, res) => {
+  sendHtmlWithNonce(res, path.join(publicDir, 'login.html'));
 });
 
 // Public endpoints (auth, public active tariff catalog, & Midtrans payment webhook)
@@ -103,12 +128,14 @@ app.use('/api/webhooks/midtrans', midtransWebhookRoutes);
 app.use('/api', apiKeyAuth);
 app.use('/api', routes);
 
-// OpenAPI JSON spec (dapat diakses dengan sesi dashboard atau API Key)
-app.get('/api-docs.json', apiKeyAuth, (_req, res) => {
-  res.json(swaggerSpec);
+// OpenAPI JSON spec (otomatis difilter sesuai level role sesi dashboard atau pemilik API Key)
+app.get('/api-docs.json', apiKeyAuth, (req, res) => {
+  const role = req.dashboardUser?.role ?? req.apiKeyOwnerRole ?? 'viewer';
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(getSwaggerSpecForRole(role));
 });
 
-// Swagger UI (diproteksi sesi login dashboard)
+// Swagger UI (diproteksi sesi login dashboard & memuat spec dinamis sesuai role dari /api-docs.json)
 app.use(
   '/api-docs',
   async (req: express.Request, res: express.Response, next: express.NextFunction) => {
@@ -120,21 +147,14 @@ app.use(
     next();
   },
   swaggerUi.serve,
-  swaggerUi.setup(swaggerSpec, {
+  swaggerUi.setup(null, {
     customSiteTitle: 'TSI WhatsApp Service - API Docs',
     swaggerOptions: {
+      url: '/api-docs.json',
       persistAuthorization: true,
     },
   })
 );
-
-const SUBSCRIPTION_REQUIRED_HTML_FILES = new Set([
-  '/index.html',
-  '/messages.html',
-  '/reports.html',
-  '/api-keys.html',
-  '/broadcast.html',
-]);
 
 async function sendDashboardPage(
   req: express.Request,
@@ -164,8 +184,7 @@ async function sendDashboardPage(
     return;
   }
 
-  res.setHeader('Cache-Control', 'no-store');
-  res.sendFile(path.join(publicDir, page));
+  sendHtmlWithNonce(res, path.join(publicDir, page));
 }
 
 app.get('/', async (req, res) => {
@@ -251,17 +270,15 @@ app.use(async (req, res, next) => {
     return;
   }
 
-  const user = await getDashboardSession(req);
-  if (!user) {
-    res.redirect('/login');
+  // Blokir akses langsung ke file *.html agar proteksi role & langganan pada route eksplisit tidak bisa dilewati
+  if (req.path.toLowerCase().endsWith('.html')) {
+    res.status(404).send('Not Found');
     return;
   }
 
-  if (
-    SUBSCRIPTION_REQUIRED_HTML_FILES.has(req.path.toLowerCase()) &&
-    !(await hasActiveSubscriptionForUser(user))
-  ) {
-    res.redirect('/subscriptions');
+  const user = await getDashboardSession(req);
+  if (!user) {
+    res.redirect('/login');
     return;
   }
 
@@ -279,14 +296,28 @@ const server = app.listen(config.port, async () => {
   logger.info(`===============================================`);
 
   if (config.nodeEnv === 'production') {
+    const insecureDefaults: string[] = [];
     if (config.dashboard.password === 'admin123') {
-      logger.warn('SECURITY WARNING: DASHBOARD_PASSWORD masih menggunakan default "admin123". Segera ganti di .env!');
+      insecureDefaults.push('DASHBOARD_PASSWORD masih menggunakan default "admin123"');
+    }
+    if (config.apiKey === 'secret_api_key_whatsapp_tsi') {
+      insecureDefaults.push('API_KEY masih menggunakan default "secret_api_key_whatsapp_tsi"');
+    }
+    if (insecureDefaults.length > 0) {
+      logger.fatal(
+        { issues: insecureDefaults },
+        'SECURITY FATAL: Menolak start di production karena kredensial default masih digunakan. Segera perbarui di .env!'
+      );
+      process.exit(1);
     }
     if (!config.dashboard.cookieSecure) {
       logger.warn('SECURITY WARNING: DASHBOARD_COOKIE_SECURE=false di production. Aktifkan true saat berjalan di balik HTTPS.');
     }
     if (!config.redis.password) {
       logger.warn('SECURITY WARNING: REDIS_PASSWORD kosong di production. Disarankan mengisi password Redis di .env.');
+    }
+    if (!config.chat.encryptionKey) {
+      logger.warn('SECURITY WARNING: CHAT_ENCRYPTION_KEY kosong di production. Disarankan mengisi key acak khusus di .env.');
     }
   }
 

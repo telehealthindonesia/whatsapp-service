@@ -1,6 +1,7 @@
+import crypto from 'node:crypto';
 import { Request, Response, NextFunction } from 'express';
 import { config } from '../config/env.js';
-import { getDashboardSession } from '../services/dashboardAuth.js';
+import { getDashboardSession, type SessionRole } from '../services/dashboardAuth.js';
 import { isFirebaseEnabled } from '../services/firebaseDb.js';
 import { verifyApiKey, type PublicApiKeyRecord } from '../services/apiKeyService.js';
 import { redisConnection } from '../queues/redis.js';
@@ -10,9 +11,19 @@ declare global {
   namespace Express {
     interface Request {
       apiKey?: PublicApiKeyRecord;
+      apiKeyOwnerRole?: SessionRole;
       authOwnerUserId?: string;
     }
   }
+}
+
+function timingSafeCompare(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(bufA, bufB);
 }
 
 const RATE_LIMIT_PREFIX = 'tsi:ratelimit:apikey:';
@@ -129,6 +140,7 @@ export async function apiKeyAuth(req: Request, res: Response, next: NextFunction
       }
 
       req.apiKey = result.apiKey;
+      req.apiKeyOwnerRole = result.ownerRole;
       req.authOwnerUserId = result.apiKey.user_id;
       next();
       return;
@@ -146,7 +158,7 @@ export async function apiKeyAuth(req: Request, res: Response, next: NextFunction
   }
 
   // Fallback to static API_KEY from .env only when Firebase DB is not configured
-  if (providedKey !== config.apiKey) {
+  if (!timingSafeCompare(providedKey, config.apiKey)) {
     res.status(401).json({
       success: false,
       message: 'Unauthorized: Dashboard login or a valid API Key is required.',
@@ -159,6 +171,7 @@ export async function apiKeyAuth(req: Request, res: Response, next: NextFunction
     return;
   }
 
+  req.apiKeyOwnerRole = 'super_admin';
   req.authOwnerUserId = 'super_admin';
   next();
 }

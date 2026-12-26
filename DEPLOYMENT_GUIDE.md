@@ -20,7 +20,7 @@ Dokumentasi ini menjelaskan alur kerja otomatisasi **CI/CD (Continuous Integrati
        ▼ (Eksekusi otomatis di dalam VPS via SSH)
   4. Pastikan Docker network tsi-network tersedia
   5. docker compose -f docker-compose.prod.yml up -d --build
-  6. Health check status aplikasi (port 3500) & membersihkan image dangling
+  6. Health check status aplikasi (port 3500) & membersihkan image dangling serta build cache lama (> 7 hari)
 ```
 
 ---

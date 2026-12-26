@@ -334,8 +334,8 @@
             <td class="muted">${formatDate(s.lastConnectedAt)}</td>
             <td>
               <div class="row-actions">
-                <button type="button" class="warning" onclick="restartUserSession('${escapeHtml(s.userId)}')">Restart</button>
-                <button type="button" class="danger" onclick="logoutUserSession('${escapeHtml(s.userId)}')">Logout</button>
+                <button type="button" class="warning" data-action="restart-session" data-user-id="${escapeHtml(s.userId)}">Restart</button>
+                <button type="button" class="danger" data-action="logout-session" data-user-id="${escapeHtml(s.userId)}">Logout</button>
               </div>
             </td>
           </tr>
@@ -393,6 +393,18 @@
         setMsg(error.message, 'error');
       }
     };
+
+    document.getElementById('sessionsTableBody').addEventListener('click', (event) => {
+      const btn = event.target.closest('button[data-action]');
+      if (!btn || btn.disabled) return;
+      const userId = btn.dataset.userId;
+      if (!userId) return;
+      if (btn.dataset.action === 'restart-session') {
+        window.restartUserSession(userId);
+      } else if (btn.dataset.action === 'logout-session') {
+        window.logoutUserSession(userId);
+      }
+    });
 
     initAppLayout({
       title: 'Monitoring Multi-User',

@@ -10,7 +10,7 @@ router.patch('/list/:sessionId', requireWriteRole, SessionController.updateSessi
 router.delete('/list/:sessionId', requireWriteRole, SessionController.deleteSession);
 
 router.get('/status', SessionController.getStatus);
-router.get('/qr', SessionController.getQrCode);
+router.get('/qr', requireWriteRole, SessionController.getQrCode);
 router.post('/pairing-code', requireWriteRole, SessionController.requestPairingCode);
 router.post('/restart', requireWriteRole, SessionController.restart);
 router.delete('/logout', requireWriteRole, SessionController.logout);

@@ -309,8 +309,14 @@ export function requireWriteRole(
   res: ExpressResponse,
   next: NextFunction
 ): void {
-  // Request via API Key diizinkan (sudah tervalidasi oleh apiKeyAuth)
   if (req.apiKey) {
+    if (req.apiKeyOwnerRole === 'viewer') {
+      res.status(403).json({
+        success: false,
+        message: 'Forbidden: API Key milik role viewer hanya memiliki akses baca (read-only).',
+      });
+      return;
+    }
     next();
     return;
   }
@@ -332,14 +338,15 @@ export async function verifyDashboardLogin(
   password: string
 ): Promise<DashboardSessionUser> {
   const clientKey = getClientKey(req);
-  await checkRateLimit(clientKey);
+  const normalizedUserKey = `user:${username.trim().toLowerCase()}`;
+  await Promise.all([checkRateLimit(clientKey), checkRateLimit(normalizedUserKey)]);
 
   // 1. Cek default Super Admin dari .env (atau override dashboard-auth.json)
   const usernameMatches = safeCompareStrings(username.trim(), activeCredentials.creds.username);
   const passwordMatches = verifyPasswordAgainstActive(password);
 
   if (usernameMatches && passwordMatches) {
-    await clearFailedAttempts(clientKey);
+    await Promise.all([clearFailedAttempts(clientKey), clearFailedAttempts(normalizedUserKey)]);
     return {
       id: 'super_admin',
       username: activeCredentials.creds.username,
@@ -355,7 +362,7 @@ export async function verifyDashboardLogin(
   try {
     const dbUser = await authenticateLocalDbUser(username, password);
     if (dbUser) {
-      await clearFailedAttempts(clientKey);
+      await Promise.all([clearFailedAttempts(clientKey), clearFailedAttempts(normalizedUserKey)]);
       return {
         id: dbUser.id,
         username: dbUser.username || dbUser.email,
@@ -367,11 +374,11 @@ export async function verifyDashboardLogin(
       };
     }
   } catch (error) {
-    await recordFailedAttempt(clientKey);
+    await Promise.all([recordFailedAttempt(clientKey), recordFailedAttempt(normalizedUserKey)]);
     throw error;
   }
 
-  await recordFailedAttempt(clientKey);
+  await Promise.all([recordFailedAttempt(clientKey), recordFailedAttempt(normalizedUserKey)]);
   throw new DashboardAuthError('Username atau password salah.', 401);
 }
 

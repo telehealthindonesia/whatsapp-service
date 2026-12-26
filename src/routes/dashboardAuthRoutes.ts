@@ -8,6 +8,7 @@ import {
   getDashboardSession,
   getDashboardSessionCookie,
   requireSuperAdminSession,
+  revokeUserSessions,
   updateDashboardCredentials,
   verifyDashboardLogin,
   verifyGoogleLogin,
@@ -100,12 +101,26 @@ router.get('/config', requireSuperAdminSession, (_req, res) => {
   });
 });
 
-router.put('/config', requireSuperAdminSession, (req, res) => {
+router.put('/config', requireSuperAdminSession, async (req, res) => {
   const { currentPassword, username, newPassword } = updateCredentialsSchema.parse(req.body);
   const updated = updateDashboardCredentials(currentPassword, username, newPassword);
+
+  // Cabut seluruh sesi Super Admin lama lalu terbitkan sesi baru untuk perangkat saat ini
+  await revokeUserSessions('super_admin');
+  const refreshedUser = {
+    ...(req.dashboardUser!),
+    username: updated.username,
+  };
+  const session = await createDashboardSession(refreshedUser);
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader(
+    'Set-Cookie',
+    getDashboardSessionCookie(session.token, session.maxAgeSeconds)
+  );
+
   res.json({
     success: true,
-    message: 'Akun dashboard berhasil diperbarui.',
+    message: 'Akun dashboard berhasil diperbarui. Seluruh sesi lain telah dicabut.',
     data: updated,
   });
 });

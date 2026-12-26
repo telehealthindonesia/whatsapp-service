@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { config } from '../config/env.js';
 import { logger } from '../utils/logger.js';
 import { ZodError } from 'zod';
 
@@ -23,11 +24,12 @@ export function errorHandler(
   }
 
   const statusCode = err.status || err.statusCode || 500;
+  const isProdInternalError = config.nodeEnv === 'production' && statusCode >= 500;
   const responseBody: Record<string, unknown> = {
     success: false,
-    message: err.message || 'Internal Server Error',
+    message: isProdInternalError ? 'Internal Server Error' : err.message || 'Internal Server Error',
   };
-  if (err.details && typeof err.details === 'object') {
+  if (!isProdInternalError && err.details && typeof err.details === 'object') {
     Object.assign(responseBody, err.details);
   }
   res.status(statusCode).json(responseBody);

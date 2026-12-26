@@ -52,19 +52,20 @@ router.get('/overview', async (_req, res) => {
 
   // 1. Default Super Admin
   const superAdminSession = sessionByKey.get('super_admin');
+  const superAdminRec = waSessionByKey.get('super_admin');
   seenSessionKeys.add('super_admin');
   userRows.push({
     userId: 'super_admin',
     ownerUserId: 'super_admin',
-    sessionName: waSessionByKey.get('super_admin')?.name || 'Sesi Utama',
+    sessionName: superAdminRec?.name || 'Sesi Utama',
     name: 'Super Admin',
     email: null,
     role: 'super_admin',
     accountStatus: 'active',
     waStatus: superAdminSession?.status || 'disconnected',
     isReady: superAdminSession?.isReady || false,
-    waNumber: superAdminSession?.waUser?.id?.split(':')[0] || null,
-    waName: superAdminSession?.waUser?.name || null,
+    waNumber: superAdminSession?.waUser?.id?.split(':')[0] || superAdminRec?.wa_phone || null,
+    waName: superAdminSession?.waUser?.name || superAdminRec?.wa_name || null,
     lastConnectedAt: superAdminSession?.lastConnectedAt || null,
     hasCredentials: superAdminSession?.hasCredentials || false,
   });
@@ -84,8 +85,8 @@ router.get('/overview', async (_req, res) => {
       accountStatus: u.status,
       waStatus: s?.status || 'disconnected',
       isReady: s?.isReady || false,
-      waNumber: s?.waUser?.id?.split(':')[0] || null,
-      waName: s?.waUser?.name || null,
+      waNumber: s?.waUser?.id?.split(':')[0] || rec?.wa_phone || null,
+      waName: s?.waUser?.name || rec?.wa_name || null,
       lastConnectedAt: s?.lastConnectedAt || null,
       hasCredentials: s?.hasCredentials || false,
     });
@@ -112,8 +113,8 @@ router.get('/overview', async (_req, res) => {
       accountStatus: isSuper ? 'active' : owner?.status || 'unknown',
       waStatus: s?.status || 'disconnected',
       isReady: s?.isReady || false,
-      waNumber: s?.waUser?.id?.split(':')[0] || null,
-      waName: s?.waUser?.name || null,
+      waNumber: s?.waUser?.id?.split(':')[0] || rec.wa_phone || null,
+      waName: s?.waUser?.name || rec.wa_name || null,
       lastConnectedAt: s?.lastConnectedAt || null,
       hasCredentials: s?.hasCredentials || false,
     });
@@ -198,8 +199,19 @@ const sessionUserIdSchema = z
   .string()
   .regex(/^(super_admin|usr_[a-f0-9]{16}|ses_[a-f0-9]{16})$/, 'Format ID sesi tidak valid.');
 
+function isSuperAdminTargetSession(sessionKey: string): boolean {
+  return sessionKey === 'super_admin' || whatsAppCore.getSessionOwner(sessionKey) === 'super_admin';
+}
+
 router.post('/sessions/:userId/restart', async (req, res) => {
   const userId = sessionUserIdSchema.parse(String(req.params.userId));
+  if (isSuperAdminTargetSession(userId) && req.dashboardUser?.role !== 'super_admin') {
+    res.status(403).json({
+      success: false,
+      message: 'Forbidden: Hanya Super Admin yang dapat me-restart sesi WhatsApp milik Super Admin.',
+    });
+    return;
+  }
   await whatsAppCore.restart(userId);
   res.json({
     success: true,
@@ -209,6 +221,13 @@ router.post('/sessions/:userId/restart', async (req, res) => {
 
 router.delete('/sessions/:userId/logout', async (req, res) => {
   const userId = sessionUserIdSchema.parse(String(req.params.userId));
+  if (isSuperAdminTargetSession(userId) && req.dashboardUser?.role !== 'super_admin') {
+    res.status(403).json({
+      success: false,
+      message: 'Forbidden: Hanya Super Admin yang dapat me-logout sesi WhatsApp milik Super Admin.',
+    });
+    return;
+  }
   await whatsAppCore.logout(userId);
   res.json({
     success: true,

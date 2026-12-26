@@ -163,36 +163,46 @@ async function getMonthlyMessagesSent(userId: string, monthKey: string): Promise
   }
 }
 
-async function incrementMonthlyMessagesSent(
+async function consumeMonthlyMessagesAtomic(
   userId: string,
   monthKey: string,
-  delta: number
-): Promise<number> {
+  delta: number,
+  limit: number | null
+): Promise<{ committed: boolean; previous: number; current: number }> {
   const db = getFirebaseDatabase();
-  if (!db || delta <= 0) return 0;
-
-  try {
-    const ref = db.ref(`${MONTHLY_USAGE_PATH}/${userId}/${monthKey}`);
-    const nowIso = new Date().toISOString();
-    const result = await ref.transaction((current) => {
-      const prev =
-        current && typeof current === 'object' && typeof current.messages_sent === 'number'
-          ? Math.floor(current.messages_sent)
-          : 0;
-      return {
-        messages_sent: prev + delta,
-        updated_at: nowIso,
-      };
-    });
-    const nextVal = result.snapshot.val() as { messages_sent?: number } | null;
-    return Number(nextVal?.messages_sent || 0);
-  } catch (error) {
-    logger.warn(
-      { userId, monthKey, delta, error: error instanceof Error ? error.message : error },
-      'Failed to increment monthly message usage'
-    );
-    return 0;
+  if (!db || delta <= 0) {
+    return { committed: true, previous: 0, current: 0 };
   }
+
+  const ref = db.ref(`${MONTHLY_USAGE_PATH}/${userId}/${monthKey}`);
+  const nowIso = new Date().toISOString();
+  let observedPrev = 0;
+
+  const result = await ref.transaction((current) => {
+    const prev =
+      current && typeof current === 'object' && typeof current.messages_sent === 'number'
+        ? Math.floor(current.messages_sent)
+        : 0;
+    observedPrev = prev;
+
+    if (limit !== null && prev + delta > limit) {
+      // Abort transaction atomically when quota would be exceeded
+      return;
+    }
+
+    return {
+      messages_sent: prev + delta,
+      updated_at: nowIso,
+    };
+  });
+
+  const val = result.snapshot.val() as { messages_sent?: number } | null;
+  const currentVal = Number(val?.messages_sent || observedPrev);
+  return {
+    committed: result.committed,
+    previous: observedPrev,
+    current: Number.isFinite(currentVal) ? Math.floor(currentVal) : observedPrev,
+  };
 }
 
 const TRIAL_MAX_MESSAGES = 100;
@@ -477,7 +487,12 @@ export async function assertAndConsumeMessageQuota(
   if (!config.subscription.enforcementEnabled || isBypassUser(userId) || !getFirebaseDatabase()) {
     // Tetap catat pemakaian untuk statistik bila Firebase aktif
     if (getFirebaseDatabase()) {
-      void incrementMonthlyMessagesSent(userId, monthKey, safeCount);
+      void consumeMonthlyMessagesAtomic(userId, monthKey, safeCount, null).catch((error) => {
+        logger.warn(
+          { userId, monthKey, delta: safeCount, error: error instanceof Error ? error.message : error },
+          'Failed to increment monthly message usage'
+        );
+      });
     }
     return;
   }
@@ -500,23 +515,23 @@ export async function assertAndConsumeMessageQuota(
   }
 
   const limit = summary.limits.max_messages_per_month;
-  if (limit !== null && summary.usage.messages_this_month + safeCount > limit) {
-    const remaining = Math.max(0, limit - summary.usage.messages_this_month);
+  const tx = await consumeMonthlyMessagesAtomic(userId, monthKey, safeCount, limit);
+  if (!tx.committed && limit !== null) {
+    const used = tx.current;
+    const remaining = Math.max(0, limit - used);
     throw new QuotaError(
-      `Kuota pesan bulanan tidak mencukupi (terpakai ${summary.usage.messages_this_month.toLocaleString('id-ID')} / ${limit.toLocaleString('id-ID')}, sisa ${remaining.toLocaleString('id-ID')}, dibutuhkan ${safeCount.toLocaleString('id-ID')}).`,
+      `Kuota pesan bulanan tidak mencukupi (terpakai ${used.toLocaleString('id-ID')} / ${limit.toLocaleString('id-ID')}, sisa ${remaining.toLocaleString('id-ID')}, dibutuhkan ${safeCount.toLocaleString('id-ID')}).`,
       429,
       {
         code: 'MESSAGE_QUOTA_EXCEEDED',
         month_key: monthKey,
-        used: summary.usage.messages_this_month,
+        used,
         limit,
         remaining,
         requested: safeCount,
       }
     );
   }
-
-  await incrementMonthlyMessagesSent(userId, monthKey, safeCount);
 }
 
 export async function assertCanCreateContacts(

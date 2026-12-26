@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { requireDashboardSession } from '../services/dashboardAuth.js';
+import { requireDashboardSession, requireWriteRole } from '../services/dashboardAuth.js';
 import {
   emitTypingStatus,
   getConversationMessages,
@@ -139,7 +139,7 @@ router.get('/conversations/:peerId/messages', async (req, res) => {
 });
 
 // Kirim pesan terenkripsi ke peer tertentu
-router.post('/conversations/:peerId/messages', async (req, res) => {
+router.post('/conversations/:peerId/messages', requireWriteRole, async (req, res) => {
   const userId = req.dashboardUser!.id;
   const peerId = peerIdSchema.parse(String(req.params.peerId));
   const payload = sendMessageSchema.parse(req.body);
@@ -164,7 +164,7 @@ router.post('/conversations/:peerId/read', async (req, res) => {
 });
 
 // Kirim indikator sedang mengetik
-router.post('/conversations/:peerId/typing', async (req, res) => {
+router.post('/conversations/:peerId/typing', requireWriteRole, async (req, res) => {
   const userId = req.dashboardUser!.id;
   const peerId = peerIdSchema.parse(String(req.params.peerId));
   const { isTyping } = typingSchema.parse(req.body);
@@ -232,7 +232,7 @@ router.get('/groups', async (req, res) => {
 });
 
 // Buat grup baru (setiap user bisa membuat grup)
-router.post('/groups', async (req, res) => {
+router.post('/groups', requireWriteRole, async (req, res) => {
   const userId = req.dashboardUser!.id;
   const payload = createGroupSchema.parse(req.body);
   const created = await createGroup(userId, payload);
@@ -255,7 +255,7 @@ router.get('/groups/:groupId', async (req, res) => {
 });
 
 // Ubah nama / deskripsi grup (khusus Admin / Owner)
-router.patch('/groups/:groupId', async (req, res) => {
+router.patch('/groups/:groupId', requireWriteRole, async (req, res) => {
   const userId = req.dashboardUser!.id;
   const groupId = groupIdSchema.parse(String(req.params.groupId));
   const payload = updateGroupSchema.parse(req.body);
@@ -268,7 +268,7 @@ router.patch('/groups/:groupId', async (req, res) => {
 });
 
 // Hapus grup (khusus Owner)
-router.delete('/groups/:groupId', async (req, res) => {
+router.delete('/groups/:groupId', requireWriteRole, async (req, res) => {
   const userId = req.dashboardUser!.id;
   const groupId = groupIdSchema.parse(String(req.params.groupId));
   await deleteGroup(groupId, userId);
@@ -279,7 +279,7 @@ router.delete('/groups/:groupId', async (req, res) => {
 });
 
 // Tambahkan anggota baru ke grup (khusus Admin / Owner)
-router.post('/groups/:groupId/members', async (req, res) => {
+router.post('/groups/:groupId/members', requireWriteRole, async (req, res) => {
   const userId = req.dashboardUser!.id;
   const groupId = groupIdSchema.parse(String(req.params.groupId));
   const { memberIds } = addGroupMembersSchema.parse(req.body);
@@ -292,7 +292,7 @@ router.post('/groups/:groupId/members', async (req, res) => {
 });
 
 // Jadikan anggota sebagai Admin atau cabut status Admin (multi-admin)
-router.patch('/groups/:groupId/members/:memberId/role', async (req, res) => {
+router.patch('/groups/:groupId/members/:memberId/role', requireWriteRole, async (req, res) => {
   const userId = req.dashboardUser!.id;
   const groupId = groupIdSchema.parse(String(req.params.groupId));
   const memberId = peerIdSchema.parse(String(req.params.memberId));
@@ -306,7 +306,7 @@ router.patch('/groups/:groupId/members/:memberId/role', async (req, res) => {
 });
 
 // Keluarkan anggota dari grup (khusus Admin / Owner)
-router.delete('/groups/:groupId/members/:memberId', async (req, res) => {
+router.delete('/groups/:groupId/members/:memberId', requireWriteRole, async (req, res) => {
   const userId = req.dashboardUser!.id;
   const groupId = groupIdSchema.parse(String(req.params.groupId));
   const memberId = peerIdSchema.parse(String(req.params.memberId));
@@ -319,7 +319,7 @@ router.delete('/groups/:groupId/members/:memberId', async (req, res) => {
 });
 
 // Keluar dari grup
-router.post('/groups/:groupId/leave', async (req, res) => {
+router.post('/groups/:groupId/leave', requireWriteRole, async (req, res) => {
   const userId = req.dashboardUser!.id;
   const groupId = groupIdSchema.parse(String(req.params.groupId));
   const result = await leaveGroup(groupId, userId);
@@ -344,7 +344,7 @@ router.get('/groups/:groupId/messages', async (req, res) => {
 });
 
 // Kirim pesan terenkripsi ke grup
-router.post('/groups/:groupId/messages', async (req, res) => {
+router.post('/groups/:groupId/messages', requireWriteRole, async (req, res) => {
   const userId = req.dashboardUser!.id;
   const groupId = groupIdSchema.parse(String(req.params.groupId));
   const { plaintext } = sendGroupMessageSchema.parse(req.body);
@@ -364,7 +364,7 @@ router.post('/groups/:groupId/read', async (req, res) => {
 });
 
 // Indikator sedang mengetik di grup
-router.post('/groups/:groupId/typing', async (req, res) => {
+router.post('/groups/:groupId/typing', requireWriteRole, async (req, res) => {
   const userId = req.dashboardUser!.id;
   const groupId = groupIdSchema.parse(String(req.params.groupId));
   const { isTyping } = typingSchema.parse(req.body);

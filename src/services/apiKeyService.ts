@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { getFirebaseDatabase } from './firebaseDb.js';
+import { getUserById, UserServiceError, type UserRole, type UserStatus } from './userService.js';
 import { logger } from '../utils/logger.js';
 
 export const API_KEY_STATUSES = ['active', 'suspend', 'revoke', 'pending'] as const;
@@ -71,6 +72,7 @@ export interface ApiKeyVerificationResult {
   statusCode?: number;
   message?: string;
   apiKey?: PublicApiKeyRecord;
+  ownerRole?: 'super_admin' | UserRole;
 }
 
 export interface ApiKeyWebhookTarget {
@@ -103,6 +105,15 @@ interface ApiKeyCache {
 
 let cache: ApiKeyCache | null = null;
 const lastUsedWriteTimestamps = new Map<string, number>();
+const ownerStateCache = new Map<
+  string,
+  { loadedAt: number; exists: boolean; status?: UserStatus; role?: UserRole }
+>();
+
+export function invalidateApiKeyCache(): void {
+  cache = null;
+  ownerStateCache.clear();
+}
 
 function requireDb() {
   const db = getFirebaseDatabase();
@@ -179,10 +190,6 @@ function assertActorAccess(record: StoredApiKeyRecord, actor?: ApiKeyActor): voi
   if (ownerId !== actor.userId) {
     throw new ApiKeyError('Forbidden: Anda tidak memiliki izin untuk mengakses API Key milik user lain.', 403);
   }
-}
-
-export function invalidateApiKeyCache(): void {
-  cache = null;
 }
 
 async function loadCache(forceRefresh = false): Promise<ApiKeyCache> {
@@ -518,12 +525,99 @@ export async function verifyApiKey(rawKey: string): Promise<ApiKeyVerificationRe
     };
   }
 
+  // Pastikan user pemilik API Key masih aktif dan belum dihapus/ditangguhkan
+  let ownerRole: 'super_admin' | UserRole = 'super_admin';
+  const ownerId = record.user_id || 'bootstrap_admin';
+  if (ownerId !== 'super_admin' && ownerId !== 'bootstrap_admin') {
+    const now = Date.now();
+    let ownerState = ownerStateCache.get(ownerId);
+    if (!ownerState || now - ownerState.loadedAt >= CACHE_TTL_MS) {
+      try {
+        const owner = await getUserById(ownerId);
+        ownerState = {
+          loadedAt: now,
+          exists: true,
+          status: owner.status,
+          role: owner.role,
+        };
+      } catch (err) {
+        if (err instanceof UserServiceError && err.statusCode === 404) {
+          ownerState = { loadedAt: now, exists: false };
+        } else {
+          throw err;
+        }
+      }
+      ownerStateCache.set(ownerId, ownerState);
+    }
+
+    if (!ownerState.exists) {
+      return {
+        valid: false,
+        statusCode: 401,
+        message: 'Unauthorized: Pemilik API Key tidak ditemukan atau telah dihapus.',
+      };
+    }
+
+    if (ownerState.status === 'suspend') {
+      return {
+        valid: false,
+        statusCode: 403,
+        message: 'Forbidden: Akun pemilik API Key sedang ditangguhkan (suspend).',
+      };
+    }
+
+    if (ownerState.status === 'pending') {
+      return {
+        valid: false,
+        statusCode: 403,
+        message: 'Forbidden: Akun pemilik API Key masih berstatus pending.',
+      };
+    }
+
+    ownerRole = ownerState.role || 'operator';
+  }
+
   touchLastUsed(record.id);
 
   return {
     valid: true,
     apiKey: toPublicRecord(record),
+    ownerRole,
   };
+}
+
+export async function updateApiKeysStatusForUser(
+  userId: string,
+  targetStatus: 'suspend' | 'revoke'
+): Promise<number> {
+  const db = getFirebaseDatabase();
+  if (!db) {
+    invalidateApiKeyCache();
+    return 0;
+  }
+
+  const { byId } = await loadCache(true);
+  const nowIso = new Date().toISOString();
+  const updates: Record<string, unknown> = {};
+  let affected = 0;
+
+  for (const record of byId.values()) {
+    if (record.user_id !== userId) continue;
+    if (record.status === 'revoke') continue;
+    if (targetStatus === 'suspend' && record.status === 'suspend') continue;
+
+    updates[`${API_KEYS_PATH}/${record.id}/status`] = targetStatus;
+    updates[`${API_KEYS_PATH}/${record.id}/updated_at`] = nowIso;
+    affected += 1;
+  }
+
+  if (affected > 0) {
+    await db.ref().update(updates);
+    logger.info({ userId, targetStatus, affected }, 'Updated API keys status following user status change');
+  }
+
+  invalidateApiKeyCache();
+  return affected;
 }
 
 export async function getActiveWebhookTargets(userId?: string): Promise<ApiKeyWebhookTarget[]> {

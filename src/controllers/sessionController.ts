@@ -216,6 +216,15 @@ export class SessionController {
         return;
       }
 
+      if (state.status === 'disconnected' && state.lastDisconnect?.statusCode === 409) {
+        res.status(409).json({
+          success: false,
+          code: 'PHONE_ALREADY_PAIRED',
+          message: state.lastDisconnect.message,
+        });
+        return;
+      }
+
       if (!state.qrCode) {
         res.json({
           success: false,

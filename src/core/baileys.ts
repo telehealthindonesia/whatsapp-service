@@ -16,6 +16,7 @@ import path from 'path';
 import { Boom } from '@hapi/boom';
 import { config } from '../config/env.js';
 import { logger } from '../utils/logger.js';
+import { cleanPhoneNumber } from '../utils/phone.js';
 import { sendWebhook } from '../services/webhook.js';
 import {
   saveDeviceOutboundMessage,
@@ -24,6 +25,46 @@ import {
 } from '../services/firebaseDb.js';
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'qr_ready' | 'connected';
+
+export class WhatsAppDuplicatePhoneError extends Error {
+  public readonly statusCode = 409;
+  public readonly details: Record<string, unknown>;
+
+  constructor(phoneNumber: string, customMessage?: string) {
+    super(
+      customMessage ||
+        `Nomor WhatsApp ${phoneNumber} sudah terhubung/dipairing pada sesi lain. Logout sesi tersebut terlebih dahulu jika ingin memindahkan nomor ini.`
+    );
+    this.name = 'WhatsAppDuplicatePhoneError';
+    this.details = {
+      code: 'PHONE_ALREADY_PAIRED',
+      phoneNumber,
+    };
+  }
+}
+
+export function extractPhoneFromJid(jid?: string | null): string | null {
+  if (!jid || typeof jid !== 'string') return null;
+  const localPart = jid.split('@')[0]?.split(':')[0] || '';
+  const digits = localPart.replace(/\D/g, '');
+  if (digits.length < 8) return null;
+  return cleanPhoneNumber(digits);
+}
+
+function readRegisteredPhoneFromCredsFile(credsPath: string): string | null {
+  try {
+    if (!fs.existsSync(credsPath)) return null;
+    const raw = fs.readFileSync(credsPath, 'utf-8');
+    const parsed = JSON.parse(raw) as {
+      registered?: boolean;
+      me?: { id?: string };
+    };
+    if (parsed.registered === false) return null;
+    return extractPhoneFromJid(parsed.me?.id);
+  } catch {
+    return null;
+  }
+}
 
 export interface WhatsAppSessionState {
   userId: string;
@@ -37,6 +78,13 @@ export interface WhatsAppSessionState {
 }
 
 type ConnectionListener = (userId: string, status: ConnectionState) => void;
+type PairedPhoneListener = (
+  sessionKey: string,
+  phoneNumber: string | null,
+  waName: string | null
+) => void;
+
+const PENDING_PAIRING_TTL_MS = 2 * 60 * 1000;
 
 function sanitizeSessionDirName(userId: string): string {
   return userId.replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -162,7 +210,9 @@ class WhatsAppSessionInstance {
   public readonly userId: string;
   private readonly sessionDir: string;
   private readonly onStatusChange: (status: ConnectionState) => void;
+  private readonly onPairedPhoneChange: (phoneNumber: string | null, waName: string | null) => void;
   private readonly resolveOwnerUserId: () => string;
+  private readonly findConflictingSession: (phoneNumber: string, currentSessionKey: string) => string | null;
 
   private sock: WASocket | null = null;
   private state: WhatsAppSessionState;
@@ -170,6 +220,7 @@ class WhatsAppSessionInstance {
   private isLoggingOut = false;
   private isSuppressingReconnect = false;
   private isPairingInProgress = false;
+  private pendingPairingPhone: { phone: string; expiresAt: number } | null = null;
   private pairingReadyResolvers: Array<{ resolve: () => void; reject: (err: Error) => void }> = [];
   private reconnectAttempts = 0;
   private badSessionAttempts = 0;
@@ -182,12 +233,16 @@ class WhatsAppSessionInstance {
     userId: string,
     sessionDir: string,
     onStatusChange: (status: ConnectionState) => void,
-    resolveOwnerUserId?: () => string
+    resolveOwnerUserId?: () => string,
+    findConflictingSession?: (phoneNumber: string, currentSessionKey: string) => string | null,
+    onPairedPhoneChange?: (phoneNumber: string | null, waName: string | null) => void
   ) {
     this.userId = userId;
     this.sessionDir = sessionDir;
     this.onStatusChange = onStatusChange;
     this.resolveOwnerUserId = resolveOwnerUserId ?? (() => userId);
+    this.findConflictingSession = findConflictingSession ?? (() => null);
+    this.onPairedPhoneChange = onPairedPhoneChange ?? (() => {});
     this.state = {
       userId,
       status: 'disconnected',
@@ -243,6 +298,36 @@ class WhatsAppSessionInstance {
 
   public hasCredentials(): boolean {
     return fs.existsSync(path.join(this.sessionDir, 'creds.json'));
+  }
+
+  public getPairedPhoneNumber(): string | null {
+    const activePhone = extractPhoneFromJid(this.state.user?.id);
+    if (activePhone) return activePhone;
+    return readRegisteredPhoneFromCredsFile(path.join(this.sessionDir, 'creds.json'));
+  }
+
+  public getPendingPairingPhone(): string | null {
+    if (!this.pendingPairingPhone) return null;
+    if (Date.now() >= this.pendingPairingPhone.expiresAt) {
+      this.pendingPairingPhone = null;
+      return null;
+    }
+    return this.pendingPairingPhone.phone;
+  }
+
+  public setPendingPairingPhone(phoneNumber: string | null): void {
+    if (!phoneNumber) {
+      this.pendingPairingPhone = null;
+      return;
+    }
+    const cleaned = cleanPhoneNumber(phoneNumber);
+    this.pendingPairingPhone = cleaned
+      ? { phone: cleaned, expiresAt: Date.now() + PENDING_PAIRING_TTL_MS }
+      : null;
+  }
+
+  public isDuplicateRejected(): boolean {
+    return this.state.status === 'disconnected' && this.state.lastDisconnect?.statusCode === 409;
   }
 
   public async init(pairingNumber?: string): Promise<void> {
@@ -350,6 +435,7 @@ class WhatsAppSessionInstance {
           };
           if (!isRestartRequired) {
             this.state.pairingCode = null;
+            this.setPendingPairingPhone(null);
           }
           this.sock = null;
 
@@ -378,6 +464,7 @@ class WhatsAppSessionInstance {
             logger.warn({ userId: this.userId, statusCode }, 'Clearing logged-out user session credentials...');
             try {
               this.clearSession();
+              this.onPairedPhoneChange(null, null);
             } catch (err) {
               logger.error({ err, userId: this.userId }, 'Failed to clear user session credentials');
             }
@@ -391,6 +478,7 @@ class WhatsAppSessionInstance {
               this.badSessionAttempts = 0;
               try {
                 this.clearSession();
+                this.onPairedPhoneChange(null, null);
               } catch (err) {
                 logger.error({ err, userId: this.userId }, 'Failed to clear user session credentials');
               }
@@ -410,6 +498,83 @@ class WhatsAppSessionInstance {
             clearTimeout(this.reconnectTimer);
             this.reconnectTimer = undefined;
           }
+
+          const user = socket.user;
+          const connectedPhone = extractPhoneFromJid(user?.id);
+          this.setPendingPairingPhone(null);
+
+          // Validasi global: 1 nomor HP hanya boleh dipairing/aktif di 1 sesi
+          if (connectedPhone) {
+            const conflictSessionKey = this.findConflictingSession(connectedPhone, this.userId);
+            if (conflictSessionKey) {
+              logger.warn(
+                {
+                  userId: this.userId,
+                  conflictSessionKey,
+                  phoneNumber: connectedPhone,
+                },
+                'Duplicate WhatsApp phone number detected on connection open; rejecting pairing'
+              );
+
+              this.isSuppressingReconnect = true;
+              this.isLoggingOut = true;
+              this.sock = null;
+              this.state.user = null;
+              this.state.qrCode = null;
+              this.state.qrCodeDataUrl = null;
+              this.state.pairingCode = null;
+              this.state.lastDisconnect = {
+                statusCode: 409,
+                message: `Nomor WhatsApp ${connectedPhone} sudah terhubung/dipairing pada sesi lain. Logout sesi tersebut terlebih dahulu jika ingin memindahkan nomor ini.`,
+                at: new Date().toISOString(),
+              };
+              this.setStatus('disconnected');
+
+              void sendWebhook(
+                {
+                  event: 'connection.status',
+                  timestamp: Date.now(),
+                  data: {
+                    userId: this.userId,
+                    status: 'disconnected',
+                    reason: 409,
+                    code: 'PHONE_ALREADY_PAIRED',
+                  },
+                },
+                this.userId
+              );
+
+              try {
+                await Promise.race([
+                  socket.logout(),
+                  new Promise((resolve) => setTimeout(resolve, 4000)),
+                ]);
+              } catch (logoutErr) {
+                logger.warn(
+                  { err: logoutErr, userId: this.userId },
+                  'Error logging out duplicate WhatsApp pairing'
+                );
+              }
+              try {
+                socket.end(undefined);
+              } catch {
+                // ignore
+              }
+              try {
+                this.clearSession();
+              } catch (clearErr) {
+                logger.error(
+                  { err: clearErr, userId: this.userId },
+                  'Failed to clear duplicate session credentials'
+                );
+              } finally {
+                this.isLoggingOut = false;
+                this.isSuppressingReconnect = false;
+              }
+              return;
+            }
+          }
+
           this.reconnectAttempts = 0;
           this.badSessionAttempts = 0;
           this.state.qrCode = null;
@@ -418,9 +583,9 @@ class WhatsAppSessionInstance {
           this.state.lastDisconnect = null;
           this.state.lastConnectedAt = new Date().toISOString();
 
-          const user = socket.user;
           this.state.user = user ? { id: user.id, name: user.name } : null;
           this.setStatus('connected');
+          this.onPairedPhoneChange(connectedPhone, user?.name || null);
 
           logger.info({ userId: this.userId, waUser: this.state.user }, 'User WhatsApp connection established!');
 
@@ -540,6 +705,7 @@ class WhatsAppSessionInstance {
     }
 
     this.isPairingInProgress = true;
+    this.setPendingPairingPhone(phoneNumber);
     try {
       // Hentikan timer reconnect & socket lama, lalu bersihkan creds belum-terdaftar yang mungkin basi/korup
       if (this.reconnectTimer) {
@@ -561,6 +727,7 @@ class WhatsAppSessionInstance {
       this.state.qrCode = null;
       this.state.qrCodeDataUrl = null;
       this.state.pairingCode = null;
+      this.state.lastDisconnect = null;
       this.clearSession();
       this.isSuppressingReconnect = false;
 
@@ -578,8 +745,13 @@ class WhatsAppSessionInstance {
       const formatted =
         rawCode && rawCode.length === 8 ? `${rawCode.slice(0, 4)}-${rawCode.slice(4)}` : rawCode;
       this.state.pairingCode = formatted;
+      // Perpanjang TTL lock sejak kode berhasil dibuat
+      this.setPendingPairingPhone(phoneNumber);
       logger.info({ userId: this.userId, phoneNumber }, 'WhatsApp pairing code generated successfully');
       return formatted;
+    } catch (err) {
+      this.setPendingPairingPhone(null);
+      throw err;
     } finally {
       this.isSuppressingReconnect = false;
       this.isPairingInProgress = false;
@@ -601,6 +773,8 @@ class WhatsAppSessionInstance {
     }
 
     this.sock = null;
+    this.state.lastDisconnect = null;
+    this.setPendingPairingPhone(null);
     this.setStatus('disconnected');
     await this.init();
   }
@@ -664,6 +838,7 @@ class WhatsAppSessionInstance {
     }
 
     this.isInitializing = false;
+    this.setPendingPairingPhone(null);
     this.setStatus('disconnected');
     this.state.qrCode = null;
     this.state.qrCodeDataUrl = null;
@@ -671,6 +846,7 @@ class WhatsAppSessionInstance {
     this.state.user = null;
     try {
       this.clearSession();
+      this.onPairedPhoneChange(null, null);
     } finally {
       this.isLoggingOut = false;
     }
@@ -837,12 +1013,28 @@ class WhatsAppSessionInstance {
 class WhatsAppSessionManager {
   private readonly sessions = new Map<string, WhatsAppSessionInstance>();
   private readonly sessionOwners = new Map<string, string>();
+  private readonly registeredSessionPhones = new Map<string, string>();
   private readonly connectionListeners = new Set<ConnectionListener>();
+  private readonly pairedPhoneListeners = new Set<PairedPhoneListener>();
   private readonly usersSessionsRoot = path.join(config.sessionDir, 'users');
 
   public registerSessionOwner(sessionKey: string, ownerUserId: string): void {
     if (sessionKey && ownerUserId) {
       this.sessionOwners.set(sessionKey, ownerUserId);
+    }
+  }
+
+  public registerSessionPhone(sessionKey: string, phoneNumber: string | null): void {
+    if (!sessionKey) return;
+    if (!phoneNumber) {
+      this.registeredSessionPhones.delete(sessionKey);
+      return;
+    }
+    const cleaned = cleanPhoneNumber(phoneNumber);
+    if (cleaned.length >= 8) {
+      this.registeredSessionPhones.set(sessionKey, cleaned);
+    } else {
+      this.registeredSessionPhones.delete(sessionKey);
     }
   }
 
@@ -855,12 +1047,32 @@ class WhatsAppSessionManager {
     return () => this.connectionListeners.delete(listener);
   }
 
+  public onPairedPhoneChange(listener: PairedPhoneListener): () => void {
+    this.pairedPhoneListeners.add(listener);
+    return () => this.pairedPhoneListeners.delete(listener);
+  }
+
   private notifyListeners(userId: string, status: ConnectionState): void {
     for (const listener of this.connectionListeners) {
       try {
         listener(userId, status);
       } catch (err) {
         logger.error({ err, userId }, 'Connection state listener error');
+      }
+    }
+  }
+
+  private notifyPairedPhoneListeners(
+    sessionKey: string,
+    phoneNumber: string | null,
+    waName: string | null
+  ): void {
+    this.registerSessionPhone(sessionKey, phoneNumber);
+    for (const listener of this.pairedPhoneListeners) {
+      try {
+        listener(sessionKey, phoneNumber, waName);
+      } catch (err) {
+        logger.error({ err, sessionKey }, 'Paired phone listener error');
       }
     }
   }
@@ -906,11 +1118,85 @@ class WhatsAppSessionManager {
         (status) => {
           this.notifyListeners(userId, status);
         },
-        () => this.getSessionOwner(userId)
+        () => this.getSessionOwner(userId),
+        (phoneNumber, currentSessionKey) =>
+          this.findSessionByPhoneNumber(phoneNumber, currentSessionKey),
+        (phoneNumber, waName) => {
+          this.notifyPairedPhoneListeners(userId, phoneNumber, waName);
+        }
       );
       this.sessions.set(userId, instance);
     }
     return instance;
+  }
+
+  /**
+   * Cari sesi lain (global lintas user & slot sesi) yang sudah terhubung/dipairing
+   * atau sedang dalam proses pairing dengan nomor WhatsApp yang sama.
+   * Mengembalikan sessionKey yang konflik, atau null jika aman.
+   */
+  public findSessionByPhoneNumber(
+    phoneNumber: string,
+    excludeSessionKey?: string
+  ): string | null {
+    const target = cleanPhoneNumber(phoneNumber);
+    if (!target || target.length < 8) return null;
+
+    const excludeSanitized = excludeSessionKey ? sanitizeSessionDirName(excludeSessionKey) : null;
+    const checkedDirs = new Set<string>();
+
+    // 1. Cek seluruh sesi yang sudah dimuat di memori (aktif, creds.json, maupun in-flight pairing)
+    for (const [sessionKey, session] of this.sessions.entries()) {
+      const dirName = sanitizeSessionDirName(sessionKey);
+      checkedDirs.add(dirName);
+      if (excludeSessionKey && (sessionKey === excludeSessionKey || dirName === excludeSanitized)) {
+        continue;
+      }
+
+      const pairedPhone = session.getPairedPhoneNumber();
+      if (pairedPhone && pairedPhone === target) {
+        return sessionKey;
+      }
+
+      const pendingPhone = session.getPendingPairingPhone();
+      if (pendingPhone && pendingPhone === target) {
+        return sessionKey;
+      }
+    }
+
+    // 2. Cek nomor yang tercatat di DB sesi (hasil hidrasi dari Firebase RTDB)
+    for (const [sessionKey, registeredPhone] of this.registeredSessionPhones.entries()) {
+      const dirName = sanitizeSessionDirName(sessionKey);
+      if (excludeSessionKey && (sessionKey === excludeSessionKey || dirName === excludeSanitized)) {
+        continue;
+      }
+      if (registeredPhone === target) {
+        return sessionKey;
+      }
+    }
+
+    // 3. Cek folder kredensial sesi lain di disk yang mungkin belum dimuat ke memori
+    if (fs.existsSync(this.usersSessionsRoot)) {
+      try {
+        const dirs = fs.readdirSync(this.usersSessionsRoot, { withFileTypes: true });
+        for (const dirent of dirs) {
+          if (!dirent.isDirectory()) continue;
+          const dirName = dirent.name;
+          if (checkedDirs.has(dirName)) continue;
+          if (excludeSanitized && dirName === excludeSanitized) continue;
+
+          const credsPath = path.join(this.usersSessionsRoot, dirName, 'creds.json');
+          const pairedPhone = readRegisteredPhoneFromCredsFile(credsPath);
+          if (pairedPhone && pairedPhone === target) {
+            return dirName;
+          }
+        }
+      } catch (err) {
+        logger.warn({ err }, 'Failed to scan session directories for duplicate phone check');
+      }
+    }
+
+    return null;
   }
 
   public async initAll(): Promise<void> {
@@ -973,7 +1259,11 @@ class WhatsAppSessionManager {
 
   public async ensureInitialized(userId: string): Promise<WhatsAppSessionInstance> {
     const session = this.getOrCreateSession(userId);
-    if (session.getState().status === 'disconnected' && !session.isBusyOrScheduled()) {
+    if (
+      session.getState().status === 'disconnected' &&
+      !session.isBusyOrScheduled() &&
+      !session.isDuplicateRejected()
+    ) {
       void session.init();
     }
     return session;
@@ -1040,8 +1330,18 @@ class WhatsAppSessionManager {
   }
 
   public async requestPairingCode(userId: string, phoneNumber: string): Promise<string> {
+    const cleaned = cleanPhoneNumber(phoneNumber);
+    const conflictSessionKey = this.findSessionByPhoneNumber(cleaned, userId);
+    if (conflictSessionKey) {
+      logger.warn(
+        { userId, conflictSessionKey, phoneNumber: cleaned },
+        'Rejected pairing code request: phone number already paired on another session'
+      );
+      throw new WhatsAppDuplicatePhoneError(cleaned);
+    }
+
     const session = this.getOrCreateSession(userId);
-    return await session.requestPairingCode(phoneNumber);
+    return await session.requestPairingCode(cleaned);
   }
 
   public async restart(userId: string): Promise<void> {
@@ -1064,6 +1364,7 @@ class WhatsAppSessionManager {
       }
       this.sessions.delete(sessionKey);
     }
+    this.registerSessionPhone(sessionKey, null);
 
     const dir = this.getSessionDir(sessionKey);
     try {

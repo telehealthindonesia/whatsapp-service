@@ -4,7 +4,7 @@ import { Queue, Worker, type Job } from 'bullmq';
 import { redisConnection } from './redis.js';
 import { config } from '../config/env.js';
 import { logger } from '../utils/logger.js';
-import { assertSafeExternalUrl } from '../utils/urlSecurity.js';
+import { resolveSafeExternalUrl } from '../utils/urlSecurity.js';
 
 export interface WebhookJobData {
   url: string;
@@ -15,9 +15,13 @@ export interface WebhookJobData {
 }
 
 export async function deliverWebhookHttp(jobData: WebhookJobData): Promise<void> {
-  // Proteksi SSRF untuk callback_url milik API Key dinamis (user-supplied)
+  // Proteksi SSRF + DNS pinning untuk callback_url milik API Key dinamis (user-supplied)
+  let httpAgent: unknown;
+  let httpsAgent: unknown;
   if (jobData.apiKeyId) {
-    await assertSafeExternalUrl(jobData.url);
+    const resolved = await resolveSafeExternalUrl(jobData.url);
+    httpAgent = resolved.httpAgent;
+    httpsAgent = resolved.httpsAgent;
   }
 
   const headers: Record<string, string> = {
@@ -41,6 +45,7 @@ export async function deliverWebhookHttp(jobData: WebhookJobData): Promise<void>
     headers,
     timeout: 8000,
     maxRedirects: 0,
+    ...(httpAgent ? { httpAgent, httpsAgent } : {}),
   });
 }
 

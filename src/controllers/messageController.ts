@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { formatToWhatsAppJid } from '../utils/phone.js';
@@ -142,6 +143,21 @@ export class MessageController {
   }
 
   public static async sendMedia(req: Request, res: Response, next: NextFunction): Promise<void> {
+    const uploadedFile = req.file;
+    let queuedWithUploadedFile = false;
+
+    const cleanupOrphanUpload = () => {
+      if (!queuedWithUploadedFile && uploadedFile?.path) {
+        try {
+          if (fs.existsSync(uploadedFile.path)) {
+            fs.unlinkSync(uploadedFile.path);
+          }
+        } catch {
+          // ignore cleanup failure
+        }
+      }
+    };
+
     try {
       const ownerUserId = resolveRequestUserId(req);
       const schema = z.object({
@@ -164,11 +180,11 @@ export class MessageController {
 
       await assertActiveSubscriptionForSession(ownerUserId, slotIndex);
       if (!ensureSessionWhatsAppPaired(sessionKey, waSession.name, res)) {
+        cleanupOrphanUpload();
         return;
       }
 
       const jid = formatToWhatsAppJid(body.to);
-      const uploadedFile = req.file;
 
       if (!body.mediaUrl && !uploadedFile) {
         res.status(400).json({
@@ -208,6 +224,7 @@ export class MessageController {
         mimetype: body.mimetype || uploadedFile?.mimetype,
         delayMs: body.delayMs,
       });
+      queuedWithUploadedFile = true;
 
       await attachJobId(dbMessageId, job.id);
 
@@ -223,6 +240,7 @@ export class MessageController {
         },
       });
     } catch (error) {
+      cleanupOrphanUpload();
       next(error);
     }
   }

@@ -10,18 +10,20 @@ import {
 } from '../services/firebaseDb.js';
 import axios from 'axios';
 import fs from 'fs';
-import { assertSafeExternalUrl } from '../utils/urlSecurity.js';
+import { resolveSafeExternalUrl } from '../utils/urlSecurity.js';
 
 const MAX_REMOTE_MEDIA_BYTES = 25 * 1024 * 1024; // 25 MB
 
 async function fetchSafeRemoteMedia(url: string): Promise<Buffer> {
-  await assertSafeExternalUrl(url);
+  const { httpAgent, httpsAgent } = await resolveSafeExternalUrl(url);
   const res = await axios.get(url, {
     responseType: 'arraybuffer',
     timeout: 15000,
     maxRedirects: 0,
     maxContentLength: MAX_REMOTE_MEDIA_BYTES,
     maxBodyLength: MAX_REMOTE_MEDIA_BYTES,
+    httpAgent,
+    httpsAgent,
   });
   return Buffer.from(res.data);
 }

@@ -443,7 +443,7 @@
         }
 
         const approveBtn = u.status === 'pending'
-          ? `<button type="button" class="primary" onclick="handleApprove('${escapeHtml(u.id)}')">Aktifkan</button>`
+          ? `<button type="button" class="primary" data-action="approve" data-id="${escapeHtml(u.id)}">Aktifkan</button>`
           : '';
 
         return `
@@ -469,8 +469,8 @@
             <td>
               <div class="row-actions">
                 ${approveBtn}
-                <button type="button" onclick="openEditModal('${escapeHtml(u.id)}')">Edit</button>
-                <button type="button" class="danger" onclick="handleDelete('${escapeHtml(u.id)}')">Hapus</button>
+                <button type="button" data-action="edit" data-id="${escapeHtml(u.id)}">Edit</button>
+                <button type="button" class="danger" data-action="delete" data-id="${escapeHtml(u.id)}">Hapus</button>
               </div>
             </td>
           </tr>
@@ -614,6 +614,20 @@
     document.getElementById('filterRole').addEventListener('change', loadUsers);
     document.getElementById('filterStatus').addEventListener('change', loadUsers);
     document.getElementById('refreshBtn').addEventListener('click', loadUsers);
+
+    document.getElementById('usersTableBody').addEventListener('click', (event) => {
+      const btn = event.target.closest('button[data-action]');
+      if (!btn || btn.disabled) return;
+      const id = btn.dataset.id;
+      if (!id) return;
+      if (btn.dataset.action === 'approve') {
+        window.handleApprove(id);
+      } else if (btn.dataset.action === 'edit') {
+        window.openEditModal(id);
+      } else if (btn.dataset.action === 'delete') {
+        window.handleDelete(id);
+      }
+    });
 
     initAppLayout({
       title: 'Manajemen User Dinamis',

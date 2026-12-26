@@ -176,7 +176,12 @@ router.get('/:id/export', async (req, res) => {
   const groupId = groupIdSchema.parse(String(req.params.id));
   const group = await getContactGroupById(userId, groupId);
 
-  const csvEscape = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const csvEscape = (v: unknown) => {
+    const raw = String(v ?? '');
+    // Netralisasi CSV Formula Injection (=, +, -, @, tab, CR)
+    const neutralized = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    return `"${neutralized.replace(/"/g, '""')}"`;
+  };
   const lines = [
     'name,phone,email,company,city,notes,tags,groups,is_unsubscribed,wa_verified',
     ...group.members.map((m) =>

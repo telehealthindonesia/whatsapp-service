@@ -29,11 +29,23 @@ jobs:
           npm ci
           npm run build
 
-      - name: Setup SSH Key
+      - name: Setup SSH Key & Known Hosts
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
         run: |
           mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
           printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_rsa
           chmod 600 ~/.ssh/id_rsa
+          if [ -n "$VPS_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            echo "⚠️ Secret VPS_KNOWN_HOSTS belum diatur; menggunakan ssh-keyscan sementara. Disarankan mengisi VPS_KNOWN_HOSTS di GitHub Secrets untuk proteksi MitM penuh."
+            ssh-keyscan -p "$VPS_PORT" -H "$VPS_HOST" > ~/.ssh/known_hosts
+          fi
+          chmod 644 ~/.ssh/known_hosts
 
       - name: Sync Source Files to VPS
         env:
@@ -42,7 +54,7 @@ jobs:
           VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
         run: |
           echo "📁 [1/5] Menyiapkan direktori di VPS ($DEPLOY_DIR)..."
-          ssh -p "$VPS_PORT" -o StrictHostKeyChecking=no "$VPS_USERNAME@$VPS_HOST" \
+          ssh -p "$VPS_PORT" -o StrictHostKeyChecking=yes "$VPS_USERNAME@$VPS_HOST" \
             "mkdir -p '$DEPLOY_DIR/sessions' '$DEPLOY_DIR/uploads' && rm -rf '$DEPLOY_DIR/src'"
 
           echo "📤 [2/5] Mengirim source code terbaru ke VPS..."
@@ -54,7 +66,7 @@ jobs:
             Dockerfile \
             .dockerignore \
             docker-compose.prod.yml \
-            | ssh -p "$VPS_PORT" -o StrictHostKeyChecking=no "$VPS_USERNAME@$VPS_HOST" \
+            | ssh -p "$VPS_PORT" -o StrictHostKeyChecking=yes "$VPS_USERNAME@$VPS_HOST" \
               "tar -xzf - -C '$DEPLOY_DIR'"
 
       - name: Build & Restart Containers on VPS
@@ -63,7 +75,7 @@ jobs:
           VPS_USERNAME: ${{ secrets.VPS_USERNAME }}
           VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
         run: |
-          ssh -p "$VPS_PORT" -o StrictHostKeyChecking=no "$VPS_USERNAME@$VPS_HOST" "DEPLOY_DIR='$DEPLOY_DIR' bash -s" << 'EOF'
+          ssh -p "$VPS_PORT" -o StrictHostKeyChecking=yes "$VPS_USERNAME@$VPS_HOST" "DEPLOY_DIR='$DEPLOY_DIR' bash -s" << 'EOF'
           set -e
 
           cd "$DEPLOY_DIR"
@@ -91,8 +103,9 @@ jobs:
           echo "⏳ [4/5] Menunggu inisialisasi aplikasi..."
           sleep 5
 
-          echo "🧹 [5/5] Membersihkan image lama yang tidak terpakai..."
+          echo "🧹 [5/5] Membersihkan image lama & build cache yang tidak terpakai..."
           docker image prune -f
+          docker builder prune -f --filter "until=168h" || true
 
           echo "🏥 Health check status..."
           docker exec whatsapp-service-app node -e "fetch('http://127.0.0.1:3500/api/session/status').then(r=>r.text()).then(console.log).catch(e=>console.error(e.message))" || true

@@ -1,3 +1,7 @@
+import type { SessionRole } from '../services/dashboardAuth.js';
+
+export type ApiAccessLevel = 'all' | 'write' | 'admin' | 'super_admin';
+
 export const swaggerSpec = {
   openapi: '3.0.3',
   info: {
@@ -23,10 +27,11 @@ export const swaggerSpec = {
     { name: 'Contacts', description: 'Manajemen daftar contact per-user (CRUD & import CSV)' },
     { name: 'Contact Groups', description: 'Manajemen grup contact per-user dan pengelolaan member grup (many-to-many)' },
     { name: 'API Keys', description: 'Manajemen API Key dinamis (buat, edit, rotasi, status, masa berlaku, callback webhook)' },
-    { name: 'Users', description: 'Manajemen user dinamis di database (role, status, dan login Google OAuth)' },
-    { name: 'Monitoring', description: 'Monitoring terpusat seluruh sesi WhatsApp user, antrean BullMQ, dan aktivitas API Key (khusus admin)' },
+    { name: 'Users', description: 'Manajemen user dinamis di database — role, status, dan login Google OAuth (khusus Super Admin & Admin)' },
+    { name: 'Monitoring', description: 'Monitoring terpusat seluruh sesi WhatsApp user, antrean BullMQ, dan aktivitas API Key (khusus Super Admin & Admin)' },
     { name: 'Tarif Langganan', description: 'Manajemen tarif langganan WhatsApp Service (CRUD khusus Super Admin; lihat tarif untuk role lain dan publik)' },
-    { name: 'Voucher', description: 'Manajemen voucher diskon nominal & persentase oleh Super Admin, serta validasi & promo tersedia saat checkout user' },
+    { name: 'Langganan', description: 'Manajemen langganan, kuota pengiriman, dan tagihan/invoice' },
+    { name: 'Voucher', description: 'Manajemen voucher diskon nominal & persentase (CRUD khusus Super Admin; validasi & promo tersedia untuk user)' },
     { name: 'Dashboard Auth', description: 'Autentikasi (lokal & Google OAuth) dan manajemen akun dashboard' },
   ],
   components: {
@@ -422,6 +427,10 @@ export const swaggerSpec = {
             description: 'Unauthorized',
             content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } } },
           },
+          '409': {
+            description: 'Nomor WhatsApp yang baru di-scan sudah terdaftar/dipairing pada sesi lain (code: PHONE_ALREADY_PAIRED)',
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } } },
+          },
         },
       },
     },
@@ -478,6 +487,10 @@ export const swaggerSpec = {
           },
           '400': { description: 'Validation error' },
           '401': { description: 'Unauthorized' },
+          '409': {
+            description: 'Nomor WhatsApp sudah terhubung/dipairing atau sedang dalam proses pairing pada sesi lain (code: PHONE_ALREADY_PAIRED)',
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } } },
+          },
         },
       },
     },
@@ -1958,3 +1971,137 @@ export const swaggerSpec = {
     },
   },
 };
+
+const HTTP_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete']);
+
+function resolveOperationAccessLevel(pathKey: string, method: string): ApiAccessLevel {
+  const m = method.toLowerCase();
+
+  // 1. Khusus Super Admin
+  if (
+    pathKey === '/api/auth/config' ||
+    pathKey.startsWith('/api/subscriptions/admin') ||
+    pathKey === '/api/webhooks/midtrans' ||
+    (pathKey.startsWith('/api/tarif') && m !== 'get') ||
+    (pathKey.startsWith('/api/vouchers') &&
+      pathKey !== '/api/vouchers/available' &&
+      pathKey !== '/api/vouchers/validate')
+  ) {
+    return 'super_admin';
+  }
+
+  // 2. Khusus Super Admin & Admin
+  if (
+    pathKey.startsWith('/api/users') ||
+    pathKey.startsWith('/api/monitoring') ||
+    pathKey === '/api/reports/sync'
+  ) {
+    return 'admin';
+  }
+
+  // 3. Membutuhkan izin tulis (bukan viewer)
+  if (
+    pathKey === '/api/session/qr' ||
+    pathKey === '/api/vouchers/validate' ||
+    (m !== 'get' &&
+      !pathKey.startsWith('/api/auth/login') &&
+      !pathKey.startsWith('/api/auth/google') &&
+      !pathKey.startsWith('/api/auth/logout'))
+  ) {
+    return 'write';
+  }
+
+  return 'all';
+}
+
+function isAccessAllowedForRole(level: ApiAccessLevel, role?: SessionRole | null): boolean {
+  if (role === 'super_admin') return true;
+  if (role === 'admin') return level !== 'super_admin';
+  if (role === 'operator') return level === 'all' || level === 'write';
+  // viewer atau fallback aman
+  return level === 'all';
+}
+
+function formatSummaryWithRoleBadge(summary: string | undefined, level: ApiAccessLevel): string {
+  const base = (summary || '').trim();
+  if (level === 'super_admin') {
+    return base.startsWith('[Super Admin]') ? base : `[Super Admin] ${base}`;
+  }
+  if (level === 'admin') {
+    return base.startsWith('[Admin]') ? base : `[Admin] ${base}`;
+  }
+  if (level === 'write') {
+    return base.startsWith('[Write]') ? base : `[Write] ${base}`;
+  }
+  return base;
+}
+
+const ROLE_DISPLAY_LABEL: Record<SessionRole, string> = {
+  super_admin: 'Super Admin (semua endpoint termasuk administrasi sistem)',
+  admin: 'Admin (endpoint operasional, users, & monitoring; endpoint khusus Super Admin disembunyikan)',
+  operator: 'Operator (endpoint operasional milik sendiri; endpoint Admin & Super Admin disembunyikan)',
+  viewer: 'Viewer (read-only; hanya endpoint baca yang dapat diakses)',
+};
+
+/**
+ * Menghasilkan salinan OpenAPI spec yang sudah difilter & diberi label role
+ * sesuai level akses user yang sedang login (atau pemilik API Key).
+ */
+export function getSwaggerSpecForRole(role?: SessionRole | null): Record<string, unknown> {
+  const effectiveRole: SessionRole = role || 'viewer';
+  const rawPaths = swaggerSpec.paths as Record<string, Record<string, Record<string, unknown>>>;
+  const filteredPaths: Record<string, Record<string, unknown>> = {};
+  const usedTags = new Set<string>();
+
+  for (const [pathKey, pathItem] of Object.entries(rawPaths)) {
+    const nextPathItem: Record<string, unknown> = {};
+    let hasAllowedMethod = false;
+
+    for (const [key, value] of Object.entries(pathItem)) {
+      if (!HTTP_METHODS.has(key.toLowerCase())) {
+        nextPathItem[key] = value;
+        continue;
+      }
+
+      const level = resolveOperationAccessLevel(pathKey, key);
+      if (!isAccessAllowedForRole(level, effectiveRole)) {
+        continue;
+      }
+
+      const op = { ...value };
+      op.summary = formatSummaryWithRoleBadge(
+        typeof op.summary === 'string' ? op.summary : '',
+        level
+      );
+      op['x-access-role'] = level;
+
+      if (Array.isArray(op.tags)) {
+        for (const t of op.tags) {
+          if (typeof t === 'string') usedTags.add(t);
+        }
+      }
+
+      nextPathItem[key] = op;
+      hasAllowedMethod = true;
+    }
+
+    if (hasAllowedMethod) {
+      filteredPaths[pathKey] = nextPathItem;
+    }
+  }
+
+  const filteredTags = swaggerSpec.tags.filter((t) => usedTags.has(t.name));
+
+  return {
+    ...swaggerSpec,
+    info: {
+      ...swaggerSpec.info,
+      description:
+        `${swaggerSpec.info.description}\n\n` +
+        `**Level Akses Aktif:** ${ROLE_DISPLAY_LABEL[effectiveRole]}\n` +
+        `*(Badge endpoint: \`[Super Admin]\` = khusus Super Admin, \`[Admin]\` = Super Admin & Admin, \`[Write]\` = selain Viewer)*`,
+    },
+    tags: filteredTags,
+    paths: filteredPaths,
+  };
+}

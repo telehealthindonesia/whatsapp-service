@@ -451,7 +451,7 @@
           ? `<span class="mono" style="word-break: break-all;">${escapeHtml(item.callback_url)}</span>`
           : '<span class="muted">-</span>';
         const secretHtml = item.webhook_secret
-          ? `<div class="muted" style="margin-top:4px;">Secret: <span class="mono">${escapeHtml(item.webhook_secret.slice(0, 12))}...</span> <button type="button" style="padding:2px 6px;font-size:11px;" onclick="copyWebhookSecret('${escapeHtml(item.id)}')">Salin</button></div>`
+          ? `<div class="muted" style="margin-top:4px;">Secret: <span class="mono">${escapeHtml(item.webhook_secret.slice(0, 12))}...</span> <button type="button" style="padding:2px 6px;font-size:11px;" data-action="copy-secret" data-id="${escapeHtml(item.id)}">Salin</button></div>`
           : '';
 
         const ownerName = item.user_name || item.user_id || '-';
@@ -483,9 +483,9 @@
             <td class="muted">${activityLines}</td>
             <td>
               <div class="row-actions">
-                <button type="button" onclick="openEditModal('${escapeHtml(item.id)}')">Edit</button>
-                <button type="button" class="warning" ${item.status === 'revoke' ? 'disabled title="Key revoke tidak bisa dirotasi"' : ''} onclick="handleRotate('${escapeHtml(item.id)}')">Rotasi</button>
-                <button type="button" class="danger" onclick="handleDelete('${escapeHtml(item.id)}')">Hapus</button>
+                <button type="button" data-action="edit" data-id="${escapeHtml(item.id)}">Edit</button>
+                <button type="button" class="warning" ${item.status === 'revoke' ? 'disabled title="Key revoke tidak bisa dirotasi"' : ''} data-action="rotate" data-id="${escapeHtml(item.id)}">Rotasi</button>
+                <button type="button" class="danger" data-action="delete" data-id="${escapeHtml(item.id)}">Hapus</button>
               </div>
             </td>
           </tr>
@@ -734,6 +734,27 @@
     document.getElementById('filterScope').addEventListener('change', loadApiKeys);
     document.getElementById('filterStatus').addEventListener('change', loadApiKeys);
     document.getElementById('refreshBtn').addEventListener('click', loadApiKeys);
+
+    document.getElementById('keysTableBody').addEventListener('click', (event) => {
+      const btn = event.target.closest('button[data-action]');
+      if (!btn || btn.disabled) return;
+      const id = btn.dataset.id;
+      if (!id) return;
+      switch (btn.dataset.action) {
+        case 'copy-secret':
+          window.copyWebhookSecret(id);
+          break;
+        case 'edit':
+          window.openEditModal(id);
+          break;
+        case 'rotate':
+          window.handleRotate(id);
+          break;
+        case 'delete':
+          window.handleDelete(id);
+          break;
+      }
+    });
 
     // Init default valid_to = +1 tahun
     document.getElementById('valid_to').value = toLocalDatetimeInput();

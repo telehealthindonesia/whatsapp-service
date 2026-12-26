@@ -1,8 +1,19 @@
 import crypto, { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import axios from 'axios';
+import { OAuth2Client } from 'google-auth-library';
 import { config } from '../config/env.js';
 import { getFirebaseDatabase } from './firebaseDb.js';
 import { logger } from '../utils/logger.js';
+
+let cachedGoogleOAuthClient: { clientId: string; client: OAuth2Client } | null = null;
+
+function getGoogleOAuthClient(clientId: string): OAuth2Client {
+  if (cachedGoogleOAuthClient && cachedGoogleOAuthClient.clientId === clientId) {
+    return cachedGoogleOAuthClient.client;
+  }
+  const client = new OAuth2Client(clientId);
+  cachedGoogleOAuthClient = { clientId, client };
+  return client;
+}
 
 export const USER_ROLES = ['admin', 'operator', 'viewer'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
@@ -422,22 +433,18 @@ export async function verifyGoogleIdToken(idToken: string): Promise<GoogleTokenP
   }
 
   try {
-    const response = await axios.get('https://oauth2.googleapis.com/tokeninfo', {
-      params: { id_token: idToken },
-      timeout: 8000,
+    const client = getGoogleOAuthClient(config.google.clientId);
+    const ticket = await client.verifyIdToken({
+      idToken,
+      audience: config.google.clientId,
     });
 
-    const data = response.data as Record<string, string | undefined>;
-    const aud = data.aud;
-    const iss = data.iss;
-    const sub = data.sub;
-    const email = data.email;
-    const emailVerified = data.email_verified === 'true';
-    const exp = Number(data.exp || '0');
-
-    if (aud !== config.google.clientId) {
-      throw new UserServiceError('Token Google tidak valid untuk aplikasi ini (audience mismatch).', 401);
+    const payload = ticket.getPayload();
+    if (!payload) {
+      throw new UserServiceError('Payload token Google tidak valid.', 401);
     }
+
+    const { iss, sub, email, email_verified: emailVerified, exp, name, picture } = payload;
 
     if (iss !== 'https://accounts.google.com' && iss !== 'accounts.google.com') {
       throw new UserServiceError('Issuer token Google tidak valid.', 401);
@@ -447,16 +454,16 @@ export async function verifyGoogleIdToken(idToken: string): Promise<GoogleTokenP
       throw new UserServiceError('Akun Google harus memiliki email yang terverifikasi.', 401);
     }
 
-    if (exp * 1000 <= Date.now()) {
+    if (!exp || exp * 1000 <= Date.now()) {
       throw new UserServiceError('Token Google sudah kedaluwarsa. Silakan coba login ulang.', 401);
     }
 
     return {
       sub,
       email: normalizeEmail(email),
-      emailVerified,
-      name: data.name?.trim() || email.split('@')[0] || 'Google User',
-      picture: data.picture || null,
+      emailVerified: Boolean(emailVerified),
+      name: name?.trim() || email.split('@')[0] || 'Google User',
+      picture: picture || null,
     };
   } catch (error) {
     if (error instanceof UserServiceError) {
@@ -516,6 +523,17 @@ export async function authenticateGoogleUser(idToken: string): Promise<PublicUse
 
   if (existing.status === 'suspend') {
     throw new UserServiceError('Akun Anda sedang ditangguhkan (suspend). Hubungi admin.', 403);
+  }
+
+  if (existing.google_sub && existing.google_sub !== googleProfile.sub) {
+    logger.warn(
+      { userId: existing.id, email: existing.email },
+      'Rejected Google login: google_sub mismatch against linked account'
+    );
+    throw new UserServiceError(
+      'Akun Google tidak cocok dengan identitas Google yang sebelumnya tertaut pada email ini. Hubungi administrator.',
+      403
+    );
   }
 
   const nowIso = new Date().toISOString();
