@@ -7,6 +7,9 @@ import contactRoutes from './contactRoutes.js';
 import monitoringRoutes from './monitoringRoutes.js';
 import reportRoutes from './reportRoutes.js';
 import chatRoutes from './chatRoutes.js';
+import tarifRoutes from './tarifRoutes.js';
+import subscriptionRoutes from './subscriptionRoutes.js';
+import invoiceRoutes from './invoiceRoutes.js';
 import { whatsAppCore } from '../core/baileys.js';
 
 const router = Router();
@@ -33,5 +36,8 @@ router.use('/contacts', contactRoutes);
 router.use('/monitoring', monitoringRoutes);
 router.use('/reports', reportRoutes);
 router.use('/chat', chatRoutes);
+router.use('/tarif', tarifRoutes);
+router.use('/subscriptions', subscriptionRoutes);
+router.use('/invoices', invoiceRoutes);
 
 export default router;

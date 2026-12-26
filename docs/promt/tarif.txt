@@ -1,0 +1,15 @@
+buatkan perencanaan untuk manajemen tarif langganan whatsapp service pada table tarif_apps, 
+fieldnya sebagai berikut :
+id
+name
+description
+price
+unit  (monthly, yearly)
+is_active
+created_at
+update_at
+
+manajemen tarif hanya dapat dilakukan oleh super admin
+selain admin hanya dapat melihat tarif
+
+buatkan perencanaan ini secara lengkap dan detail agar mudah dipahami, tuliskan dalam bentuk md di docs/plan/tarif

@@ -14,6 +14,12 @@
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="7" rx="1"/><rect x="12" y="6" width="3" height="11" rx="1"/><rect x="17" y="13" width="3" height="4" rx="1"/></svg>',
     apikeys:
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>',
+    tarif:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>',
+    subscriptions:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/></svg>',
+    billing:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1z"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="14" y2="13"/><line x1="8" y1="17" x2="12" y2="17"/></svg>',
     monitoring:
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>',
     users:
@@ -51,7 +57,12 @@
   window.initAppLayout = async function initAppLayout(options = {}) {
     const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
 
-    const isActive = (path) => (pathname === path ? 'active' : '');
+    const isActive = (path) => {
+      if (pathname === path) return 'active';
+      if (path !== '/' && pathname.startsWith(`${path}/`)) return 'active';
+      if (path === '/billing' && pathname.startsWith('/invoices/')) return 'active';
+      return '';
+    };
 
     const sidebarEl = document.getElementById('appSidebar');
     const overlayEl = document.getElementById('sidebarOverlay');
@@ -78,6 +89,9 @@
               <a href="/broadcast" class="sidebar-link ${isActive('/broadcast')}">${ICONS.broadcast}<span>Broadcast</span></a>
               <a href="/reports" class="sidebar-link ${isActive('/reports')}">${ICONS.reports}<span>Laporan</span></a>
               <a href="/api-keys" class="sidebar-link ${isActive('/api-keys')}">${ICONS.apikeys}<span>API Keys</span></a>
+              <a href="/tarif" class="sidebar-link ${isActive('/tarif')}">${ICONS.tarif}<span>Tarif Langganan</span></a>
+              <a href="/subscriptions" class="sidebar-link ${isActive('/subscriptions')}">${ICONS.subscriptions}<span>Langganan Saya</span></a>
+              <a href="/billing" class="sidebar-link ${isActive('/billing')}">${ICONS.billing}<span>Billing</span></a>
             </div>
           </div>
 

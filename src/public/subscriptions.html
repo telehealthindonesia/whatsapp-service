@@ -1,0 +1,1753 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Langganan Saya - TSI WhatsApp Gateway</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/layout.css">
+  <style>
+    .hidden { display: none !important; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+    }
+
+    @media (max-width: 1024px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 560px) {
+      .kpi-grid { grid-template-columns: 1fr; }
+    }
+
+    .kpi-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 16px 18px;
+      backdrop-filter: blur(16px);
+    }
+
+    .kpi-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 6px;
+    }
+
+    .kpi-value {
+      font-size: 24px;
+      font-weight: 700;
+      line-height: 1.15;
+    }
+
+    .kpi-value.green { color: #34d399; }
+    .kpi-value.amber { color: #fcd34d; }
+    .kpi-value.blue { color: #60a5fa; }
+
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .quota-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 18px 20px;
+      backdrop-filter: blur(16px);
+    }
+
+    .quota-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .quota-head h3 {
+      font-size: 15px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+
+    .quota-grid {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr 1fr 1fr;
+      gap: 14px;
+    }
+
+    @media (max-width: 960px) {
+      .quota-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 560px) {
+      .quota-grid { grid-template-columns: 1fr; }
+    }
+
+    .quota-item {
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+
+    .quota-item-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .quota-item-val {
+      font-size: 16px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 7px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #10b981, #34d399);
+      transition: width 0.25s ease;
+    }
+
+    .progress-fill.warn {
+      background: linear-gradient(90deg, #f59e0b, #fbbf24);
+    }
+
+    .progress-fill.danger {
+      background: linear-gradient(90deg, #ef4444, #f87171);
+    }
+
+    .banner-warn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fde68a;
+      border-radius: 14px;
+      padding: 12px 16px;
+      font-size: 13px;
+    }
+
+    .toolbar-wrap {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .toolbar-left,
+    .toolbar-right {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .segmented {
+      display: inline-flex;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .segmented button {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      padding: 7px 13px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .segmented button.active {
+      background: rgba(16, 185, 129, 0.18);
+      color: #6ee7b7;
+      box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.35);
+    }
+
+    input[type="text"],
+    input[type="search"],
+    input[type="number"],
+    input[type="tel"],
+    select {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid var(--card-border);
+      color: var(--text-main);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-family: inherit;
+      font-size: 13px;
+      outline: none;
+    }
+
+    input:focus,
+    select:focus {
+      border-color: rgba(16, 185, 129, 0.6);
+    }
+
+    .search-input {
+      min-width: 220px;
+    }
+
+    button:not(.sidebar-toggle-btn):not(.sidebar-logout-btn):not(.modal-close) {
+      font-family: inherit;
+      cursor: pointer;
+      border-radius: 10px;
+      border: 1px solid var(--card-border);
+      background: rgba(30, 41, 59, 0.75);
+      color: var(--text-main);
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 500;
+      transition: all 0.18s ease;
+    }
+
+    button:not(.sidebar-toggle-btn):not(.sidebar-logout-btn):not(.modal-close):hover:not(:disabled) {
+      background: rgba(51, 65, 85, 0.85);
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    button.primary:not(.sidebar-toggle-btn):not(.sidebar-logout-btn):not(.modal-close) {
+      background: linear-gradient(135deg, #10b981, #059669);
+      border-color: rgba(16, 185, 129, 0.45);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    button.primary:not(.sidebar-toggle-btn):not(.sidebar-logout-btn):not(.modal-close):hover:not(:disabled) {
+      background: linear-gradient(135deg, #059669, #047857);
+    }
+
+    button.amber:not(.sidebar-toggle-btn):not(.sidebar-logout-btn):not(.modal-close) {
+      background: rgba(245, 158, 11, 0.16);
+      border-color: rgba(245, 158, 11, 0.4);
+      color: #fcd34d;
+    }
+
+    button.danger:not(.sidebar-toggle-btn):not(.sidebar-logout-btn):not(.modal-close) {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.35);
+      color: #fca5a5;
+    }
+
+    button.sm:not(.sidebar-toggle-btn):not(.sidebar-logout-btn):not(.modal-close),
+    a.btn-detail {
+      padding: 7px 13px;
+      font-size: 12px;
+      border-radius: 8px;
+    }
+
+    a.btn-detail {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: #6ee7b7;
+      font-weight: 600;
+      transition: all 0.18s ease;
+    }
+
+    a.btn-detail:hover {
+      background: rgba(16, 185, 129, 0.24);
+      color: #fff;
+    }
+
+    .table-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      overflow: hidden;
+      backdrop-filter: blur(16px);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 900px;
+    }
+
+    th,
+    td {
+      padding: 13px 15px;
+      text-align: left;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 13px;
+      vertical-align: top;
+    }
+
+    th {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--text-muted);
+      background: rgba(15, 23, 42, 0.55);
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+    }
+
+    .muted {
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .pill.green {
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+
+    .pill.amber {
+      background: rgba(245, 158, 11, 0.16);
+      color: #fcd34d;
+      border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+
+    .pill.red {
+      background: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.35);
+    }
+
+    .pill.slate {
+      background: rgba(148, 163, 184, 0.14);
+      color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+    }
+
+    .pill.blue {
+      background: rgba(59, 130, 246, 0.16);
+      color: #93c5fd;
+      border: 1px solid rgba(59, 130, 246, 0.35);
+    }
+
+    .actions-cell {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 48px 20px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      color: var(--text-muted);
+    }
+
+    .empty-state h3 {
+      color: var(--text-main);
+      margin-bottom: 6px;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 1000;
+    }
+
+    .modal {
+      width: 100%;
+      max-width: 560px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: #0f172a;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 18px;
+      padding: 22px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    .modal.modal-lg {
+      max-width: 820px;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      gap: 10px;
+    }
+
+    .modal-header h2 {
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .modal-close {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 24px;
+      padding: 2px 8px;
+      line-height: 1;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .field label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #cbd5e1;
+    }
+
+    .qty-stepper {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .qty-stepper button {
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      font-size: 18px;
+    }
+
+    .qty-stepper input {
+      width: 82px;
+      text-align: center;
+      font-weight: 600;
+    }
+
+    .summary-box {
+      background: rgba(16, 185, 129, 0.08);
+      border: 1px solid rgba(16, 185, 129, 0.25);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin: 14px 0;
+      font-size: 13px;
+    }
+
+    .summary-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 4px 0;
+    }
+
+    .summary-row.total {
+      border-top: 1px dashed rgba(255, 255, 255, 0.14);
+      margin-top: 8px;
+      padding-top: 10px;
+      font-size: 16px;
+      font-weight: 700;
+      color: #6ee7b7;
+    }
+
+    .conflict-box {
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      font-size: 13px;
+      color: #fde68a;
+    }
+
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 18px;
+      flex-wrap: wrap;
+    }
+
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 500;
+      z-index: 1200;
+      max-width: 380px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: #1e293b;
+      color: #f8fafc;
+    }
+
+    .toast.success {
+      background: rgba(6, 78, 59, 0.95);
+      border-color: rgba(16, 185, 129, 0.45);
+      color: #d1fae5;
+    }
+
+    .toast.error {
+      background: rgba(127, 29, 29, 0.95);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fee2e2;
+    }
+  </style>
+</head>
+<body class="app-body">
+  <div class="app-shell">
+    <aside class="app-sidebar" id="appSidebar"></aside>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="app-main">
+      <header class="app-topbar" id="appTopbar"></header>
+
+      <main class="app-content">
+        <div id="midtransWarning" class="banner-warn hidden">
+          <span><strong>Info Payment Gateway:</strong> Konfigurasi Midtrans (<code>MIDTRANS_SERVER_KEY</code> / <code>MIDTRANS_CLIENT_KEY</code>) belum diisi di server. Paket berbayar belum dapat dibayar sampai konfigurasi dilengkapi.</span>
+          <a href="/tarif" style="color:#fde68a;text-decoration:underline;font-weight:600;">Lihat Daftar Harga</a>
+        </div>
+
+        <!-- KPI Summary -->
+        <section class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Langganan Aktif</div>
+            <div class="kpi-value green" id="kpiActive">0</div>
+            <div class="kpi-sub" id="kpiTotalSub">Total 0 langganan</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Menunggu Pembayaran</div>
+            <div class="kpi-value amber" id="kpiPending">0</div>
+            <div class="kpi-sub">Perlu diselesaikan</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Tagihan Belum Dibayar</div>
+            <div class="kpi-value blue" id="kpiUnpaidAmount">Rp0</div>
+            <div class="kpi-sub">Dari invoice terakhir</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Masa Berlaku Terdekat</div>
+            <div class="kpi-value" id="kpiNearestExpiry">-</div>
+            <div class="kpi-sub" id="kpiNearestName">Tidak ada langganan aktif</div>
+          </div>
+        </section>
+
+        <!-- Quota & Usage Panel -->
+        <section class="quota-card hidden" id="quotaCard">
+          <div class="quota-head">
+            <div>
+              <h3>Kuota &amp; Pemakaian Bulan Ini <span class="mono muted" id="quotaMonthTag"></span></h3>
+              <div class="muted" id="quotaPlanSubtitle">-</div>
+            </div>
+            <div id="quotaStatusBadge"></div>
+          </div>
+          <div class="quota-grid">
+            <div class="quota-item">
+              <div class="quota-item-label">Kuota Pesan Bulanan</div>
+              <div class="quota-item-val" id="quotaMsgVal">0 / 0</div>
+              <div class="progress-track"><div class="progress-fill" id="quotaMsgBar" style="width:0%;"></div></div>
+            </div>
+            <div class="quota-item">
+              <div class="quota-item-label">API Key Aktif</div>
+              <div class="quota-item-val" id="quotaApiKeyVal">0 / 0</div>
+              <div class="muted" id="quotaApiKeySub" style="margin-top:4px;">-</div>
+            </div>
+            <div class="quota-item">
+              <div class="quota-item-label">Sesi WhatsApp</div>
+              <div class="quota-item-val" id="quotaSessionVal">0 / 0</div>
+              <div class="muted" id="quotaSessionSub" style="margin-top:4px;">-</div>
+            </div>
+            <div class="quota-item">
+              <div class="quota-item-label">Fitur Broadcast</div>
+              <div class="quota-item-val" id="quotaBroadcastVal">-</div>
+              <div class="muted" id="quotaBroadcastSub" style="margin-top:4px;">-</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Toolbar -->
+        <div class="toolbar-wrap">
+          <div class="toolbar-left">
+            <div class="segmented hidden" id="scopeToggle">
+              <button type="button" data-scope="mine" class="active">Langganan Saya</button>
+              <button type="button" data-scope="all">Semua Pelanggan</button>
+            </div>
+
+            <select id="statusFilter" aria-label="Filter status">
+              <option value="">Semua Status</option>
+              <option value="active">Aktif</option>
+              <option value="trial">Free Trial</option>
+              <option value="pending_payment">Menunggu Pembayaran</option>
+              <option value="expired">Kadaluarsa</option>
+              <option value="cancelled">Dibatalkan</option>
+              <option value="suspended">Ditangguhkan</option>
+            </select>
+
+            <input type="search" id="searchInput" class="search-input" placeholder="Cari nama langganan, paket...">
+          </div>
+
+          <div class="toolbar-right">
+            <a href="/tarif" style="text-decoration:none;"><button type="button">Lihat Daftar Harga</button></a>
+            <button type="button" class="primary hidden" id="btnNewSubscription">+ Buat Langganan Baru</button>
+          </div>
+        </div>
+
+        <div id="loadingState" class="empty-state">Memuat data langganan...</div>
+        <div id="emptyState" class="empty-state hidden">
+          <h3>Belum ada langganan</h3>
+          <p id="emptyDesc">Klik tombol "+ Buat Langganan Baru" atau pilih paket dari halaman Daftar Harga untuk mulai berlangganan.</p>
+        </div>
+
+        <section id="tableCard" class="table-card hidden">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Nama Langganan</th>
+                  <th>Paket &amp; Periode</th>
+                  <th>Status</th>
+                  <th>Masa Berlaku</th>
+                  <th>Invoice Terakhir</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="subscriptionsBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal Buat Langganan / Perpanjang -->
+  <div class="modal-backdrop hidden" id="checkoutModalBackdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="checkoutModalTitle">
+      <div class="modal-header">
+        <h2 id="checkoutModalTitle">Buat Langganan Baru</h2>
+        <button type="button" class="modal-close" id="btnCloseCheckoutModal" aria-label="Tutup">&times;</button>
+      </div>
+
+      <div id="conflictBox" class="conflict-box hidden">
+        <div id="conflictMessage"></div>
+        <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+          <button type="button" class="sm primary" id="btnPayExistingConflict">Lanjutkan Pembayaran Lama</button>
+          <button type="button" class="sm amber" id="btnReplaceConflict">Batalkan Lama &amp; Terbitkan Baru</button>
+        </div>
+      </div>
+
+      <form id="checkoutForm">
+        <input type="hidden" id="checkoutMode" value="create">
+        <input type="hidden" id="checkoutSubId" value="">
+
+        <div class="field" id="nameFieldWrap">
+          <label for="fieldSubName">Nama Langganan *</label>
+          <input type="text" id="fieldSubName" required minlength="2" maxlength="120" placeholder="Contoh: WA Toko Utama / CS Cabang Jakarta">
+        </div>
+
+        <div class="field">
+          <label for="fieldTarif">Pilih Paket Tarif (IDR) *</label>
+          <select id="fieldTarif" required></select>
+        </div>
+
+        <div id="trialOptionBox" class="hidden" style="background:rgba(59,130,246,0.12);border:1px solid rgba(59,130,246,0.35);border-radius:12px;padding:12px 14px;margin-bottom:14px;">
+          <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;font-size:13px;color:#dbeafe;">
+            <input type="checkbox" id="fieldUseTrial" style="margin-top:3px;width:16px;height:16px;accent-color:#10b981;">
+            <span>
+              <strong id="trialOptionTitle">Aktifkan Free Trial Gratis (Rp0)</strong>
+              <div class="muted" id="trialOptionDesc" style="margin-top:2px;color:#93c5fd;">Coba layanan tanpa bayar (batas aman 100 pesan &amp; 1 API Key selama trial, 1x per akun).</div>
+            </span>
+          </label>
+        </div>
+
+        <div class="field" id="qtyFieldWrap">
+          <label for="fieldQty">Jumlah Periode (Qty) *</label>
+          <div class="qty-stepper">
+            <button type="button" id="btnQtyMinus">-</button>
+            <input type="number" id="fieldQty" min="1" max="36" step="1" value="1" required>
+            <button type="button" id="btnQtyPlus">+</button>
+            <span class="muted" id="qtyUnitHint">bulan</span>
+          </div>
+        </div>
+
+        <div class="field" id="phoneFieldWrap">
+          <label for="fieldNotifyPhone">No. WhatsApp Notifikasi (Opsional)</label>
+          <input type="tel" id="fieldNotifyPhone" placeholder="Contoh: 081234567890 (untuk info tagihan &amp; pengingat expired)">
+        </div>
+
+        <div class="summary-box">
+          <div class="summary-row">
+            <span class="muted">Paket dipilih</span>
+            <strong id="sumPlanName">-</strong>
+          </div>
+          <div class="summary-row">
+            <span class="muted">Harga satuan</span>
+            <span id="sumUnitPrice">Rp0</span>
+          </div>
+          <div class="summary-row">
+            <span class="muted">Durasi langganan</span>
+            <span id="sumDuration">-</span>
+          </div>
+          <div class="summary-row">
+            <span class="muted">Estimasi berlaku s/d</span>
+            <span id="sumEstEnd">-</span>
+          </div>
+          <div class="summary-row total">
+            <span>Total Tagihan</span>
+            <span id="sumTotal">Rp0</span>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" id="btnCancelCheckout">Batal</button>
+          <button type="submit" class="primary" id="btnSubmitCheckout">Terbitkan Invoice &amp; Bayar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Edit Nama / No WA -->
+  <div class="modal-backdrop hidden" id="editModalBackdrop">
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h2>Ubah Info Langganan</h2>
+        <button type="button" class="modal-close" id="btnCloseEditModal" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="editForm">
+        <input type="hidden" id="editSubId">
+        <div class="field">
+          <label for="editSubName">Nama Langganan *</label>
+          <input type="text" id="editSubName" required minlength="2" maxlength="120">
+        </div>
+        <div class="field">
+          <label for="editNotifyPhone">No. WhatsApp Notifikasi (Opsional)</label>
+          <input type="tel" id="editNotifyPhone" placeholder="081234567890">
+        </div>
+        <div class="modal-footer">
+          <button type="button" id="btnCancelEdit">Batal</button>
+          <button type="submit" class="primary" id="btnSubmitEdit">Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Riwayat Invoice -->
+  <div class="modal-backdrop hidden" id="invoicesModalBackdrop">
+    <div class="modal modal-lg" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <div>
+          <h2 id="invModalTitle">Riwayat Invoice</h2>
+          <div class="muted" id="invModalSub">-</div>
+        </div>
+        <button type="button" class="modal-close" id="btnCloseInvoicesModal" aria-label="Tutup">&times;</button>
+      </div>
+
+      <div id="invModalLoading" class="empty-state">Memuat riwayat invoice...</div>
+      <div id="invModalTableWrap" class="table-wrap hidden">
+        <table style="min-width:680px;">
+          <thead>
+            <tr>
+              <th>No. Invoice</th>
+              <th>Jenis &amp; Paket</th>
+              <th>Total</th>
+              <th>Status</th>
+              <th>Waktu</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="invModalBody"></tbody>
+        </table>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" id="btnCloseInvoicesFooter">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastEl" class="toast hidden"></div>
+
+  <script src="/assets/layout.js"></script>
+  <script>
+    (async function () {
+      const user = await window.initAppLayout({
+        title: 'Langganan Saya',
+        subtitle: 'Kelola langganan aktif, penerbitan invoice, dan pembayaran Midtrans',
+      });
+      if (!user) return;
+
+      const state = {
+        user,
+        subscriptions: [],
+        tarifs: [],
+        scope: 'mine',
+        status: '',
+        search: '',
+        canWrite: user.role !== 'viewer',
+        canViewAll: user.role === 'super_admin' || user.role === 'admin',
+        trialEligible: false,
+        midtrans: null,
+        snapLoaded: false,
+        conflictInvoiceId: null,
+        renewTargetSub: null,
+      };
+
+      const el = {
+        midtransWarning: document.getElementById('midtransWarning'),
+        kpiActive: document.getElementById('kpiActive'),
+        kpiTotalSub: document.getElementById('kpiTotalSub'),
+        kpiPending: document.getElementById('kpiPending'),
+        kpiUnpaidAmount: document.getElementById('kpiUnpaidAmount'),
+        kpiNearestExpiry: document.getElementById('kpiNearestExpiry'),
+        kpiNearestName: document.getElementById('kpiNearestName'),
+        scopeToggle: document.getElementById('scopeToggle'),
+        statusFilter: document.getElementById('statusFilter'),
+        searchInput: document.getElementById('searchInput'),
+        btnNewSubscription: document.getElementById('btnNewSubscription'),
+        loadingState: document.getElementById('loadingState'),
+        emptyState: document.getElementById('emptyState'),
+        emptyDesc: document.getElementById('emptyDesc'),
+        tableCard: document.getElementById('tableCard'),
+        subscriptionsBody: document.getElementById('subscriptionsBody'),
+        // Checkout modal
+        checkoutModalBackdrop: document.getElementById('checkoutModalBackdrop'),
+        checkoutModalTitle: document.getElementById('checkoutModalTitle'),
+        checkoutForm: document.getElementById('checkoutForm'),
+        checkoutMode: document.getElementById('checkoutMode'),
+        checkoutSubId: document.getElementById('checkoutSubId'),
+        nameFieldWrap: document.getElementById('nameFieldWrap'),
+        phoneFieldWrap: document.getElementById('phoneFieldWrap'),
+        fieldSubName: document.getElementById('fieldSubName'),
+        fieldTarif: document.getElementById('fieldTarif'),
+        trialOptionBox: document.getElementById('trialOptionBox'),
+        trialOptionTitle: document.getElementById('trialOptionTitle'),
+        fieldUseTrial: document.getElementById('fieldUseTrial'),
+        qtyFieldWrap: document.getElementById('qtyFieldWrap'),
+        fieldQty: document.getElementById('fieldQty'),
+        qtyUnitHint: document.getElementById('qtyUnitHint'),
+        fieldNotifyPhone: document.getElementById('fieldNotifyPhone'),
+        sumPlanName: document.getElementById('sumPlanName'),
+        sumUnitPrice: document.getElementById('sumUnitPrice'),
+        sumDuration: document.getElementById('sumDuration'),
+        sumEstEnd: document.getElementById('sumEstEnd'),
+        sumTotal: document.getElementById('sumTotal'),
+        btnSubmitCheckout: document.getElementById('btnSubmitCheckout'),
+        conflictBox: document.getElementById('conflictBox'),
+        conflictMessage: document.getElementById('conflictMessage'),
+        btnPayExistingConflict: document.getElementById('btnPayExistingConflict'),
+        btnReplaceConflict: document.getElementById('btnReplaceConflict'),
+        // Edit modal
+        editModalBackdrop: document.getElementById('editModalBackdrop'),
+        editForm: document.getElementById('editForm'),
+        editSubId: document.getElementById('editSubId'),
+        editSubName: document.getElementById('editSubName'),
+        editNotifyPhone: document.getElementById('editNotifyPhone'),
+        btnSubmitEdit: document.getElementById('btnSubmitEdit'),
+        // Invoices modal
+        invoicesModalBackdrop: document.getElementById('invoicesModalBackdrop'),
+        invModalTitle: document.getElementById('invModalTitle'),
+        invModalSub: document.getElementById('invModalSub'),
+        invModalLoading: document.getElementById('invModalLoading'),
+        invModalTableWrap: document.getElementById('invModalTableWrap'),
+        invModalBody: document.getElementById('invModalBody'),
+        toastEl: document.getElementById('toastEl'),
+      };
+
+      if (state.canWrite) {
+        el.btnNewSubscription.classList.remove('hidden');
+      }
+      if (state.canViewAll) {
+        el.scopeToggle.classList.remove('hidden');
+      }
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      let toastTimer = null;
+      function showToast(msg, type = 'info') {
+        el.toastEl.textContent = msg;
+        el.toastEl.className = `toast ${type}`;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.toastEl.classList.add('hidden'), 4200);
+      }
+
+      function formatRp(amount) {
+        return 'Rp' + Math.round(Number(amount || 0)).toLocaleString('id-ID');
+      }
+
+      function formatDate(iso, withTime = false) {
+        if (!iso) return '-';
+        try {
+          return new Intl.DateTimeFormat('id-ID', {
+            dateStyle: 'medium',
+            ...(withTime ? { timeStyle: 'short' } : {}),
+          }).format(new Date(iso));
+        } catch {
+          return iso;
+        }
+      }
+
+      function daysRemaining(endIso) {
+        if (!endIso) return null;
+        const diff = Date.parse(endIso) - Date.now();
+        return Math.ceil(diff / (24 * 60 * 60 * 1000));
+      }
+
+      function subStatusBadge(status) {
+        const map = {
+          active: ['Aktif', 'green'],
+          trial: ['Free Trial', 'blue'],
+          pending_payment: ['Menunggu Bayar', 'amber'],
+          expired: ['Kadaluarsa', 'red'],
+          cancelled: ['Dibatalkan', 'slate'],
+          suspended: ['Ditangguhkan', 'red'],
+        };
+        const [label, cls] = map[status] || [status, 'slate'];
+        return `<span class="pill ${cls}">${escapeHtml(label)}</span>`;
+      }
+
+      function invStatusBadge(status) {
+        const map = {
+          paid: ['Lunas', 'green'],
+          unpaid: ['Belum Bayar', 'amber'],
+          pending: ['Menunggu Transfer', 'blue'],
+          expired: ['Kadaluarsa', 'red'],
+          failed: ['Gagal', 'red'],
+          cancelled: ['Dibatalkan', 'slate'],
+          refunded: ['Refund', 'slate'],
+        };
+        const [label, cls] = map[status] || [status, 'slate'];
+        return `<span class="pill ${cls}">${escapeHtml(label)}</span>`;
+      }
+
+      function isInvoicePayable(inv) {
+        if (!inv) return false;
+        if (inv.status !== 'unpaid' && inv.status !== 'pending') return false;
+        return Date.parse(inv.due_at) > Date.now();
+      }
+
+      function addPeriodPreview(baseDate, billed, qty) {
+        const d = new Date(baseDate.getTime());
+        const q = Math.max(1, Math.floor(qty));
+        if (billed === 'yearly') {
+          d.setFullYear(d.getFullYear() + q);
+        } else {
+          d.setMonth(d.getMonth() + q);
+        }
+        return d;
+      }
+
+      async function ensureSnapLoaded(payment) {
+        if (window.snap && typeof window.snap.pay === 'function') {
+          return true;
+        }
+        if (!payment?.snap_js_url || !payment?.client_key) {
+          return false;
+        }
+        return await new Promise((resolve) => {
+          const existing = document.querySelector('script[data-midtrans-snap="1"]');
+          if (existing) {
+            existing.addEventListener('load', () => resolve(Boolean(window.snap)));
+            existing.addEventListener('error', () => resolve(false));
+            setTimeout(() => resolve(Boolean(window.snap)), 2000);
+            return;
+          }
+          const script = document.createElement('script');
+          script.src = payment.snap_js_url;
+          script.setAttribute('data-client-key', payment.client_key);
+          script.setAttribute('data-midtrans-snap', '1');
+          script.onload = () => resolve(Boolean(window.snap));
+          script.onerror = () => resolve(false);
+          document.head.appendChild(script);
+        });
+      }
+
+      async function openMidtransPayment(payment, invoiceId) {
+        if (!payment || payment.provider === 'free') {
+          await loadSubscriptions();
+          return;
+        }
+
+        const loaded = await ensureSnapLoaded(payment);
+        if (loaded && payment.snap_token && window.snap) {
+          window.snap.pay(payment.snap_token, {
+            onSuccess: async function () {
+              showToast('Pembayaran berhasil! Menyinkronkan status langganan...', 'success');
+              await syncInvoice(invoiceId, true);
+              await loadSubscriptions();
+            },
+            onPending: async function () {
+              showToast('Menunggu penyelesaian pembayaran. Anda dapat cek status kapan saja.', 'info');
+              await syncInvoice(invoiceId, true);
+              await loadSubscriptions();
+            },
+            onError: function () {
+              showToast('Pembayaran gagal atau dibatalkan.', 'error');
+            },
+            onClose: async function () {
+              await loadSubscriptions();
+            },
+          });
+          return;
+        }
+
+        if (payment.redirect_url) {
+          window.open(payment.redirect_url, '_blank', 'noopener,noreferrer');
+          showToast('Halaman pembayaran Midtrans dibuka di tab baru.', 'info');
+        } else {
+          showToast('Token pembayaran Midtrans tidak tersedia.', 'error');
+        }
+      }
+
+      async function loadTarifs() {
+        try {
+          const res = await fetch('/api/tarif?unit=IDR', { credentials: 'same-origin' });
+          const body = await res.json();
+          if (res.ok && body.success) {
+            state.tarifs = (body.data || []).filter((t) => t.is_active && t.unit === 'IDR');
+            populateTarifSelect();
+          }
+        } catch {}
+      }
+
+      function populateTarifSelect(selectedId = '') {
+        if (state.tarifs.length === 0) {
+          el.fieldTarif.innerHTML = '<option value="">Tidak ada paket IDR aktif</option>';
+          return;
+        }
+        el.fieldTarif.innerHTML = state.tarifs
+          .map((t) => {
+            const per = t.billed === 'yearly' ? '/thn' : '/bln';
+            const sel = t.id === selectedId ? 'selected' : '';
+            return `<option value="${escapeHtml(t.id)}" ${sel}>${escapeHtml(t.name)} — ${escapeHtml(formatRp(t.price))}${per} (${t.billed === 'yearly' ? 'Tahunan' : 'Bulanan'})</option>`;
+          })
+          .join('');
+        updateCheckoutSummary();
+      }
+
+      function updateCheckoutSummary() {
+        const tarif = state.tarifs.find((t) => t.id === el.fieldTarif.value);
+        const qty = Math.min(36, Math.max(1, parseInt(el.fieldQty.value || '1', 10) || 1));
+        if (!tarif) {
+          el.sumPlanName.textContent = '-';
+          el.sumUnitPrice.textContent = 'Rp0';
+          el.sumDuration.textContent = '-';
+          el.sumEstEnd.textContent = '-';
+          el.sumTotal.textContent = 'Rp0';
+          el.trialOptionBox.classList.add('hidden');
+          return;
+        }
+
+        const isCreate = el.checkoutMode.value === 'create';
+        const canOfferTrial = isCreate && state.trialEligible && Number(tarif.trial_days || 0) > 0;
+        if (canOfferTrial) {
+          el.trialOptionBox.classList.remove('hidden');
+          el.trialOptionTitle.textContent = `Aktifkan Free Trial ${tarif.trial_days} Hari (Rp0 — Tanpa Bayar)`;
+        } else {
+          el.trialOptionBox.classList.add('hidden');
+          el.fieldUseTrial.checked = false;
+        }
+
+        const useTrial = canOfferTrial && el.fieldUseTrial.checked;
+        el.qtyFieldWrap.classList.toggle('hidden', useTrial);
+
+        const isYearly = tarif.billed === 'yearly';
+        el.qtyUnitHint.textContent = isYearly ? 'tahun' : 'bulan';
+        el.sumPlanName.textContent = `${tarif.name} (${isYearly ? 'Tahunan' : 'Bulanan'})`;
+
+        if (useTrial) {
+          const endDate = new Date(Date.now() + tarif.trial_days * 24 * 60 * 60 * 1000);
+          el.sumUnitPrice.textContent = 'Rp0 (Free Trial)';
+          el.sumDuration.textContent = `${tarif.trial_days} hari Free Trial`;
+          el.sumEstEnd.textContent = formatDate(endDate.toISOString());
+          el.sumTotal.textContent = 'Gratis (Rp0)';
+          el.btnSubmitCheckout.textContent = `Mulai Free Trial ${tarif.trial_days} Hari`;
+          return;
+        }
+
+        el.sumUnitPrice.textContent = formatRp(tarif.price);
+        el.sumDuration.textContent = `${qty} ${isYearly ? 'tahun' : 'bulan'}`;
+
+        let baseDate = new Date();
+        if (
+          el.checkoutMode.value === 'renew' &&
+          state.renewTargetSub &&
+          (state.renewTargetSub.status === 'active' || state.renewTargetSub.status === 'trial') &&
+          state.renewTargetSub.end_periode &&
+          Date.parse(state.renewTargetSub.end_periode) > Date.now()
+        ) {
+          baseDate = new Date(state.renewTargetSub.end_periode);
+        }
+        const estEnd = addPeriodPreview(baseDate, tarif.billed, qty);
+        el.sumEstEnd.textContent = formatDate(estEnd.toISOString());
+
+        const total = Math.round(tarif.price) * qty;
+        el.sumTotal.textContent = total === 0 ? 'Gratis (Rp0)' : formatRp(total);
+        el.btnSubmitCheckout.textContent =
+          total === 0 ? 'Aktifkan Langganan Gratis' : 'Terbitkan Invoice & Bayar';
+      }
+
+      function updateKpi() {
+        const items = state.subscriptions;
+        const activeList = items.filter((s) => s.status === 'active' || s.status === 'trial');
+        const pendingList = items.filter((s) => s.status === 'pending_payment');
+
+        let unpaidSum = 0;
+        for (const sub of items) {
+          if (sub.last_invoice && isInvoicePayable(sub.last_invoice)) {
+            unpaidSum += Number(sub.last_invoice.total_amount || 0);
+          }
+        }
+
+        el.kpiActive.textContent = String(activeList.length);
+        el.kpiTotalSub.textContent = `Total ${items.length} langganan`;
+        el.kpiPending.textContent = String(pendingList.length);
+        el.kpiUnpaidAmount.textContent = formatRp(unpaidSum);
+
+        const withEnd = activeList
+          .filter((s) => s.end_periode)
+          .sort((a, b) => Date.parse(a.end_periode) - Date.parse(b.end_periode));
+
+        if (withEnd.length > 0) {
+          const nearest = withEnd[0];
+          const days = daysRemaining(nearest.end_periode);
+          el.kpiNearestExpiry.textContent = days !== null ? `${Math.max(0, days)} hari` : '-';
+          el.kpiNearestName.textContent = `${nearest.nama_langganan} (${formatDate(nearest.end_periode)})`;
+        } else {
+          el.kpiNearestExpiry.textContent = '-';
+          el.kpiNearestName.textContent = 'Tidak ada langganan aktif';
+        }
+      }
+
+      function renderTable() {
+        el.loadingState.classList.add('hidden');
+        if (state.subscriptions.length === 0) {
+          el.tableCard.classList.add('hidden');
+          el.emptyState.classList.remove('hidden');
+          return;
+        }
+
+        el.emptyState.classList.add('hidden');
+        el.tableCard.classList.remove('hidden');
+
+        el.subscriptionsBody.innerHTML = state.subscriptions
+          .map((sub) => {
+            const snap = sub.tarif_snapshot || {};
+            const inv = sub.last_invoice;
+            const payable = isInvoicePayable(inv);
+            const isOwnerOrSuper = sub.user_id === state.user.id || state.user.role === 'super_admin';
+            const canAct = state.canWrite && isOwnerOrSuper;
+
+            const days = (sub.status === 'active' || sub.status === 'trial') ? daysRemaining(sub.end_periode) : null;
+            const daysText =
+              days !== null
+                ? `<div class="muted" style="color:${days <= 7 ? '#fcd34d' : '#6ee7b7'};margin-top:3px;">Sisa ${Math.max(0, days)} hari</div>`
+                : '';
+
+            const ownerTag =
+              state.scope === 'all'
+                ? `<div class="mono muted" style="margin-top:3px;">User: ${escapeHtml(sub.user_id)}</div>`
+                : '';
+
+            const invHtml = inv
+              ? `
+                <div class="mono">${escapeHtml(inv.invoice_number)}</div>
+                <div style="margin-top:4px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  ${invStatusBadge(inv.status)}
+                  <span>${escapeHtml(formatRp(inv.total_amount))}</span>
+                </div>
+                <div class="muted" style="margin-top:3px;">${sub.invoice_count || 1} total invoice</div>
+              `
+              : '<span class="muted">Belum ada invoice</span>';
+
+            const detailUrl = `/subscriptions/${encodeURIComponent(sub.id)}`;
+
+            return `
+              <tr>
+                <td>
+                  <div style="font-weight:600;color:#f8fafc;">${escapeHtml(sub.nama_langganan)}</div>
+                  <div class="mono muted">${escapeHtml(sub.id)}</div>
+                  ${sub.notify_phone ? `<div class="muted">WA: ${escapeHtml(sub.notify_phone)}</div>` : ''}
+                  ${ownerTag}
+                </td>
+                <td>
+                  <div style="font-weight:600;">${escapeHtml(snap.name || '-')}</div>
+                  <div class="muted">${escapeHtml(formatRp(snap.price || 0))} / ${snap.billed === 'yearly' ? 'tahun' : 'bulan'}</div>
+                </td>
+                <td>${subStatusBadge(sub.status)}</td>
+                <td>
+                  <div>${escapeHtml(formatDate(sub.start_periode))}</div>
+                  <div class="muted">s/d ${escapeHtml(formatDate(sub.end_periode))}</div>
+                  ${daysText}
+                </td>
+                <td>${invHtml}</td>
+                <td>
+                  <div class="actions-cell">
+                    <a class="btn-detail" href="${detailUrl}">Detail &rarr;</a>
+                  </div>
+                </td>
+              </tr>
+            `;
+          })
+          .join('');
+      }
+
+      async function loadSubscriptions() {
+        const params = new URLSearchParams();
+        if (state.scope === 'all') params.set('scope', 'all');
+        if (state.status) params.set('status', state.status);
+        if (state.search) params.set('search', state.search);
+
+        try {
+          const res = await fetch(`/api/subscriptions?${params.toString()}`, {
+            credentials: 'same-origin',
+          });
+          const body = await res.json();
+          if (!res.ok || !body.success) {
+            throw new Error(body.message || 'Gagal memuat daftar langganan.');
+          }
+
+          state.subscriptions = Array.isArray(body.data) ? body.data : [];
+          state.midtrans = body.meta?.midtrans || null;
+          state.trialEligible = Boolean(body.meta?.trial_eligible);
+
+          if (state.midtrans && !state.midtrans.configured) {
+            el.midtransWarning.classList.remove('hidden');
+          } else {
+            el.midtransWarning.classList.add('hidden');
+          }
+
+          updateKpi();
+          renderTable();
+        } catch (err) {
+          el.loadingState.classList.add('hidden');
+          el.emptyState.classList.remove('hidden');
+          el.emptyDesc.textContent = err.message || 'Terjadi kesalahan memuat data.';
+          showToast(err.message || 'Gagal memuat langganan.', 'error');
+        }
+      }
+
+      function openCreateModal(preselectTarifId = '') {
+        state.conflictInvoiceId = null;
+        state.renewTargetSub = null;
+        el.conflictBox.classList.add('hidden');
+        el.checkoutForm.reset();
+        el.checkoutMode.value = 'create';
+        el.checkoutSubId.value = '';
+        el.checkoutModalTitle.textContent = 'Buat Langganan Baru';
+        el.nameFieldWrap.classList.remove('hidden');
+        el.phoneFieldWrap.classList.remove('hidden');
+        el.fieldSubName.required = true;
+        el.fieldQty.value = '1';
+        populateTarifSelect(preselectTarifId);
+        el.checkoutModalBackdrop.classList.remove('hidden');
+        el.fieldSubName.focus();
+      }
+
+      function openRenewModal(sub) {
+        state.conflictInvoiceId = null;
+        state.renewTargetSub = sub;
+        el.conflictBox.classList.add('hidden');
+        el.checkoutForm.reset();
+        el.checkoutMode.value = 'renew';
+        el.checkoutSubId.value = sub.id;
+        el.checkoutModalTitle.textContent = `Perpanjang / Terbitkan Invoice — ${sub.nama_langganan}`;
+        el.nameFieldWrap.classList.add('hidden');
+        el.phoneFieldWrap.classList.add('hidden');
+        el.fieldSubName.required = false;
+        el.fieldQty.value = '1';
+        populateTarifSelect(sub.tarif_id);
+        el.checkoutModalBackdrop.classList.remove('hidden');
+      }
+
+      function closeCheckoutModal() {
+        el.checkoutModalBackdrop.classList.add('hidden');
+      }
+
+      async function submitCheckout(replacePending = false) {
+        const mode = el.checkoutMode.value;
+        const tarifId = el.fieldTarif.value;
+        const qty = Math.min(36, Math.max(1, parseInt(el.fieldQty.value || '1', 10) || 1));
+
+        if (!tarifId) {
+          showToast('Pilih paket tarif terlebih dahulu.', 'error');
+          return;
+        }
+
+        el.btnSubmitCheckout.disabled = true;
+        try {
+          let url = '/api/subscriptions';
+          let payload = {};
+
+          if (mode === 'renew') {
+            const subId = el.checkoutSubId.value;
+            url = `/api/subscriptions/${encodeURIComponent(subId)}/renew`;
+            payload = {
+              tarif_id: tarifId,
+              qty,
+              replace_pending_invoice: replacePending,
+            };
+          } else {
+            payload = {
+              nama_langganan: el.fieldSubName.value.trim(),
+              tarif_id: tarifId,
+              qty,
+              notify_phone: el.fieldNotifyPhone.value.trim() || null,
+              use_trial: Boolean(el.fieldUseTrial.checked),
+            };
+          }
+
+          const res = await fetch(url, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const body = await res.json();
+
+          if (res.status === 409 && body.active_invoice_id) {
+            state.conflictInvoiceId = body.active_invoice_id;
+            el.conflictMessage.textContent = body.message;
+            el.conflictBox.classList.remove('hidden');
+            return;
+          }
+
+          if (!res.ok || !body.success) {
+            throw new Error(body.message || 'Gagal memproses langganan.');
+          }
+
+          closeCheckoutModal();
+          showToast(body.message || 'Berhasil diterbitkan!', 'success');
+          await Promise.all([loadSubscriptions(), loadQuota()]);
+
+          const payment = body.data?.payment;
+          const invoiceId = body.data?.invoice?.id;
+          if (payment && payment.provider === 'midtrans') {
+            await openMidtransPayment(payment, invoiceId);
+          }
+        } catch (err) {
+          showToast(err.message || 'Gagal memproses transaksi.', 'error');
+        } finally {
+          el.btnSubmitCheckout.disabled = false;
+        }
+      }
+
+      async function payExistingInvoice(invoiceId) {
+        try {
+          const res = await fetch(`/api/invoices/${encodeURIComponent(invoiceId)}/pay`, {
+            method: 'POST',
+            credentials: 'same-origin',
+          });
+          const body = await res.json();
+          if (!res.ok || !body.success) {
+            throw new Error(body.message || 'Gagal membuka sesi pembayaran.');
+          }
+          await openMidtransPayment(body.data.payment, invoiceId);
+        } catch (err) {
+          showToast(err.message || 'Gagal membuka Midtrans.', 'error');
+        }
+      }
+
+      async function syncInvoice(invoiceId, silent = false) {
+        try {
+          const res = await fetch(`/api/invoices/${encodeURIComponent(invoiceId)}/sync`, {
+            method: 'POST',
+            credentials: 'same-origin',
+          });
+          const body = await res.json();
+          if (!res.ok || !body.success) {
+            if (!silent) showToast(body.message || 'Gagal memeriksa status pembayaran.', 'error');
+            return;
+          }
+          if (!silent || body.data?.activated) {
+            showToast(body.message || 'Status diperbarui.', body.data?.activated ? 'success' : 'info');
+          }
+          await loadSubscriptions();
+        } catch (err) {
+          if (!silent) showToast(err.message || 'Gagal sinkronisasi status.', 'error');
+        }
+      }
+
+      async function openInvoicesModal(subId) {
+        el.invoicesModalBackdrop.classList.remove('hidden');
+        el.invModalLoading.classList.remove('hidden');
+        el.invModalTableWrap.classList.add('hidden');
+
+        try {
+          const res = await fetch(`/api/subscriptions/${encodeURIComponent(subId)}`, {
+            credentials: 'same-origin',
+          });
+          const body = await res.json();
+          if (!res.ok || !body.success) {
+            throw new Error(body.message || 'Gagal memuat riwayat invoice.');
+          }
+
+          const sub = body.data;
+          el.invModalTitle.textContent = `Riwayat Invoice — ${sub.nama_langganan}`;
+          el.invModalSub.textContent = `${sub.tarif_snapshot?.name || '-'} · Total ${(sub.invoices || []).length} invoice`;
+
+          const canAct = state.canWrite && (sub.user_id === state.user.id || state.user.role === 'super_admin');
+          el.invModalBody.innerHTML = (sub.invoices || [])
+            .map((inv) => {
+              const payable = isInvoicePayable(inv);
+              const typeLabel = inv.type === 'renewal' ? 'Perpanjangan' : 'Awal';
+              const unitLabel = inv.tarif_snapshot?.billed === 'yearly' ? 'thn' : 'bln';
+              return `
+                <tr>
+                  <td>
+                    <div class="mono" style="font-weight:600;">${escapeHtml(inv.invoice_number)}</div>
+                    <div class="muted">${inv.midtrans?.payment_type ? escapeHtml(inv.midtrans.payment_type) : '-'}</div>
+                  </td>
+                  <td>
+                    <div><strong>${escapeHtml(typeLabel)}</strong> · ${escapeHtml(inv.tarif_snapshot?.name || '-')}</div>
+                    <div class="muted">Qty: ${inv.qty} ${unitLabel} × ${escapeHtml(formatRp(inv.unit_price))}</div>
+                  </td>
+                  <td style="font-weight:600;">${escapeHtml(formatRp(inv.total_amount))}</td>
+                  <td>${invStatusBadge(inv.status)}</td>
+                  <td class="muted">
+                    <div>Terbit: ${escapeHtml(formatDate(inv.issued_at, true))}</div>
+                    ${inv.paid_at ? `<div style="color:#6ee7b7;">Lunas: ${escapeHtml(formatDate(inv.paid_at, true))}</div>` : `<div>Batas: ${escapeHtml(formatDate(inv.due_at, true))}</div>`}
+                  </td>
+                  <td>
+                    <div class="actions-cell">
+                      ${canAct && payable ? `<button type="button" class="sm primary" data-inv-action="pay" data-inv="${escapeHtml(inv.id)}">Bayar</button>` : ''}
+                      ${canAct && payable ? `<button type="button" class="sm" data-inv-action="sync" data-inv="${escapeHtml(inv.id)}">Cek</button>` : ''}
+                      <button type="button" class="sm" data-inv-action="print" data-inv="${escapeHtml(inv.id)}">Struk</button>
+                    </div>
+                  </td>
+                </tr>
+              `;
+            })
+            .join('');
+
+          el.invModalLoading.classList.add('hidden');
+          el.invModalTableWrap.classList.remove('hidden');
+          el.invModalBody.dataset.invoicesJson = JSON.stringify(sub.invoices || []);
+          el.invModalBody.dataset.subName = sub.nama_langganan || '';
+        } catch (err) {
+          el.invModalLoading.textContent = err.message || 'Gagal memuat riwayat invoice.';
+        }
+      }
+
+      function printInvoiceReceipt(inv, subName) {
+        const w = window.open('', '_blank', 'width=640,height=720');
+        if (!w) {
+          showToast('Izinkan popup browser untuk mencetak struk.', 'error');
+          return;
+        }
+        w.document.write(`
+          <!DOCTYPE html>
+          <html lang="id"><head><meta charset="UTF-8"><title>Invoice ${escapeHtml(inv.invoice_number)}</title>
+          <style>
+            body{font-family:system-ui,sans-serif;padding:28px;color:#0f172a;max-width:560px;margin:0 auto;}
+            h1{font-size:20px;margin:0 0 4px;} .muted{color:#64748b;font-size:13px;}
+            hr{border:none;border-top:1px solid #e2e8f0;margin:16px 0;}
+            table{width:100%;border-collapse:collapse;font-size:14px;}
+            td{padding:7px 0;border-bottom:1px solid #f1f5f9;}
+            td:last-child{text-align:right;font-weight:600;}
+            .total td{font-size:16px;border-top:2px solid #0f172a;border-bottom:none;padding-top:12px;}
+          </style></head><body>
+            <h1>TSI WhatsApp Gateway — Invoice</h1>
+            <div class="muted">No. Invoice: <strong>${escapeHtml(inv.invoice_number)}</strong></div>
+            <hr>
+            <table>
+              <tr><td>Nama Langganan</td><td>${escapeHtml(subName)}</td></tr>
+              <tr><td>Paket</td><td>${escapeHtml(inv.tarif_snapshot?.name || '-')}</td></tr>
+              <tr><td>Qty</td><td>${inv.qty} ${inv.tarif_snapshot?.billed === 'yearly' ? 'tahun' : 'bulan'}</td></tr>
+              <tr><td>Harga Satuan</td><td>${escapeHtml(formatRp(inv.unit_price))}</td></tr>
+              <tr><td>Status</td><td>${escapeHtml(String(inv.status || '').toUpperCase())}</td></tr>
+              <tr><td>Metode Pembayaran</td><td>${escapeHtml(inv.midtrans?.payment_type || '-')}</td></tr>
+              <tr><td>Tanggal Terbit</td><td>${escapeHtml(formatDate(inv.issued_at, true))}</td></tr>
+              <tr><td>Tanggal Lunas</td><td>${escapeHtml(inv.paid_at ? formatDate(inv.paid_at, true) : '-')}</td></tr>
+              <tr class="total"><td>Total</td><td>${escapeHtml(formatRp(inv.total_amount))}</td></tr>
+            </table>
+            <script>window.print();<\/script>
+          </body></html>
+        `);
+        w.document.close();
+      }
+
+      // Event bindings
+      el.btnNewSubscription.addEventListener('click', () => openCreateModal());
+      document.getElementById('btnCloseCheckoutModal').addEventListener('click', closeCheckoutModal);
+      document.getElementById('btnCancelCheckout').addEventListener('click', closeCheckoutModal);
+      el.fieldTarif.addEventListener('change', updateCheckoutSummary);
+      el.fieldUseTrial.addEventListener('change', updateCheckoutSummary);
+      el.fieldQty.addEventListener('input', updateCheckoutSummary);
+      document.getElementById('btnQtyMinus').addEventListener('click', () => {
+        el.fieldQty.value = String(Math.max(1, (parseInt(el.fieldQty.value, 10) || 1) - 1));
+        updateCheckoutSummary();
+      });
+      document.getElementById('btnQtyPlus').addEventListener('click', () => {
+        el.fieldQty.value = String(Math.min(36, (parseInt(el.fieldQty.value, 10) || 1) + 1));
+        updateCheckoutSummary();
+      });
+      el.checkoutForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        submitCheckout(false);
+      });
+      el.btnPayExistingConflict.addEventListener('click', async () => {
+        const invId = state.conflictInvoiceId;
+        closeCheckoutModal();
+        if (invId) await payExistingInvoice(invId);
+      });
+      el.btnReplaceConflict.addEventListener('click', () => submitCheckout(true));
+
+      el.scopeToggle.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-scope]');
+        if (!btn) return;
+        state.scope = btn.dataset.scope || 'mine';
+        el.scopeToggle.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === btn));
+        loadSubscriptions();
+      });
+
+      el.statusFilter.addEventListener('change', () => {
+        state.status = el.statusFilter.value;
+        loadSubscriptions();
+      });
+
+      let searchDebounce = null;
+      el.searchInput.addEventListener('input', () => {
+        clearTimeout(searchDebounce);
+        searchDebounce = setTimeout(() => {
+          state.search = el.searchInput.value.trim();
+          loadSubscriptions();
+        }, 250);
+      });
+
+      el.subscriptionsBody.addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const action = btn.dataset.action;
+        const subId = btn.dataset.sub;
+        const invId = btn.dataset.inv;
+
+        if (action === 'pay' && invId) {
+          await payExistingInvoice(invId);
+        } else if (action === 'sync' && invId) {
+          btn.disabled = true;
+          await syncInvoice(invId);
+          btn.disabled = false;
+        } else if (action === 'renew' && subId) {
+          const sub = state.subscriptions.find((s) => s.id === subId);
+          if (sub) openRenewModal(sub);
+        } else if (action === 'invoices' && subId) {
+          await openInvoicesModal(subId);
+        } else if (action === 'edit' && subId) {
+          const sub = state.subscriptions.find((s) => s.id === subId);
+          if (sub) {
+            el.editSubId.value = sub.id;
+            el.editSubName.value = sub.nama_langganan || '';
+            el.editNotifyPhone.value = sub.notify_phone || '';
+            el.editModalBackdrop.classList.remove('hidden');
+          }
+        } else if (action === 'cancel' && subId) {
+          if (!confirm('Batalkan langganan ini beserta tagihannya?')) return;
+          try {
+            const res = await fetch(`/api/subscriptions/${encodeURIComponent(subId)}/cancel`, {
+              method: 'POST',
+              credentials: 'same-origin',
+            });
+            const body = await res.json();
+            if (!res.ok || !body.success) throw new Error(body.message || 'Gagal membatalkan.');
+            showToast(body.message || 'Langganan dibatalkan.', 'success');
+            await loadSubscriptions();
+          } catch (err) {
+            showToast(err.message || 'Gagal membatalkan langganan.', 'error');
+          }
+        }
+      });
+
+      // Edit modal events
+      document.getElementById('btnCloseEditModal').addEventListener('click', () => el.editModalBackdrop.classList.add('hidden'));
+      document.getElementById('btnCancelEdit').addEventListener('click', () => el.editModalBackdrop.classList.add('hidden'));
+      el.editForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        el.btnSubmitEdit.disabled = true;
+        try {
+          const res = await fetch(`/api/subscriptions/${encodeURIComponent(el.editSubId.value)}`, {
+            method: 'PATCH',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              nama_langganan: el.editSubName.value.trim(),
+              notify_phone: el.editNotifyPhone.value.trim() || null,
+            }),
+          });
+          const body = await res.json();
+          if (!res.ok || !body.success) throw new Error(body.message || 'Gagal memperbarui.');
+          el.editModalBackdrop.classList.add('hidden');
+          showToast('Data langganan diperbarui.', 'success');
+          await loadSubscriptions();
+        } catch (err) {
+          showToast(err.message || 'Gagal memperbarui langganan.', 'error');
+        } finally {
+          el.btnSubmitEdit.disabled = false;
+        }
+      });
+
+      // Invoices modal events
+      const closeInvModal = () => el.invoicesModalBackdrop.classList.add('hidden');
+      document.getElementById('btnCloseInvoicesModal').addEventListener('click', closeInvModal);
+      document.getElementById('btnCloseInvoicesFooter').addEventListener('click', closeInvModal);
+      el.invModalBody.addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-inv-action]');
+        if (!btn) return;
+        const action = btn.dataset.invAction;
+        const invId = btn.dataset.inv;
+        if (action === 'pay') {
+          closeInvModal();
+          await payExistingInvoice(invId);
+        } else if (action === 'sync') {
+          btn.disabled = true;
+          await syncInvoice(invId);
+          btn.disabled = false;
+        } else if (action === 'print') {
+          const list = JSON.parse(el.invModalBody.dataset.invoicesJson || '[]');
+          const inv = list.find((i) => i.id === invId);
+          if (inv) printInvoiceReceipt(inv, el.invModalBody.dataset.subName || '');
+        }
+      });
+
+      async function loadQuota() {
+        try {
+          const res = await fetch('/api/subscriptions/quota', { credentials: 'same-origin' });
+          const body = await res.json();
+          if (!res.ok || !body.success) return;
+          const q = body.data;
+          const card = document.getElementById('quotaCard');
+          if (!card) return;
+          card.classList.remove('hidden');
+
+          document.getElementById('quotaMonthTag').textContent = `(${q.month_key})`;
+          const badgeEl = document.getElementById('quotaStatusBadge');
+          const subEl = document.getElementById('quotaPlanSubtitle');
+
+          if (q.is_bypass) {
+            badgeEl.innerHTML = '<span class="pill green">Unlimited (Super Admin)</span>';
+            subEl.textContent = 'Akun Super Admin memiliki akses penuh tanpa batas kuota.';
+          } else if (q.is_trial_only) {
+            badgeEl.innerHTML = '<span class="pill blue">Mode Free Trial Aktif</span>';
+            subEl.textContent = `Paket aktif: ${(q.active_plans || []).join(', ')} (batas aman trial berlaku hingga konversi berbayar)`;
+          } else if (q.has_active_subscription) {
+            badgeEl.innerHTML = '<span class="pill green">Langganan Aktif</span>';
+            subEl.textContent = `Paket aktif: ${(q.active_plans || []).join(', ')}`;
+          } else {
+            badgeEl.innerHTML = '<span class="pill red">Belum Ada Langganan Aktif</span>';
+            subEl.textContent = 'Aktifkan paket langganan untuk menghubungkan WhatsApp, membuat API Key, dan mengirim pesan.';
+          }
+
+          const usedMsg = q.usage?.messages_this_month || 0;
+          const limMsg = q.limits?.max_messages_per_month;
+          document.getElementById('quotaMsgVal').textContent =
+            limMsg === null
+              ? `${usedMsg.toLocaleString('id-ID')} / Unlimited`
+              : `${usedMsg.toLocaleString('id-ID')} / ${limMsg.toLocaleString('id-ID')}`;
+          const bar = document.getElementById('quotaMsgBar');
+          const pct = limMsg === null ? 0 : limMsg > 0 ? Math.min(100, Math.round((usedMsg / limMsg) * 100)) : 100;
+          bar.style.width = `${pct}%`;
+          bar.className = `progress-fill ${pct >= 90 ? 'danger' : pct >= 75 ? 'warn' : ''}`;
+
+          const usedKeys = q.usage?.active_api_keys || 0;
+          const limKeys = q.limits?.max_api_keys;
+          document.getElementById('quotaApiKeyVal').textContent =
+            limKeys === null ? `${usedKeys} / Unlimited` : `${usedKeys} / ${limKeys}`;
+          document.getElementById('quotaApiKeySub').textContent =
+            limKeys === null ? 'Tanpa batas API Key' : `Sisa ${q.remaining?.api_keys ?? 0} slot`;
+
+          const usedSess = q.usage?.active_sessions || 0;
+          const limSess = q.limits?.max_sessions;
+          document.getElementById('quotaSessionVal').textContent =
+            limSess === null ? `${usedSess} / Unlimited` : `${usedSess} / ${limSess}`;
+          document.getElementById('quotaSessionSub').textContent =
+            usedSess > 0 ? 'WhatsApp terhubung' : 'Belum terhubung';
+
+          const bcAllowed = Boolean(q.limits?.allow_broadcast);
+          document.getElementById('quotaBroadcastVal').innerHTML = bcAllowed
+            ? '<span class="pill green">Aktif</span>'
+            : '<span class="pill red">Tidak Tersedia</span>';
+          document.getElementById('quotaBroadcastSub').textContent = bcAllowed
+            ? 'Broadcast massal diizinkan'
+            : 'Upgrade ke Basic / Pro';
+        } catch {}
+      }
+
+      // Init load
+      await Promise.all([loadTarifs(), loadSubscriptions(), loadQuota()]);
+
+      // Handle URL query params (?tarif_id=... atau ?invoice=...)
+      const urlParams = new URLSearchParams(window.location.search);
+      const preTarif = urlParams.get('tarif_id');
+      const returnInvoice = urlParams.get('invoice');
+      if (preTarif && state.canWrite) {
+        openCreateModal(preTarif);
+      } else if (returnInvoice && state.canWrite) {
+        await syncInvoice(returnInvoice, false);
+      }
+    })();
+  </script>
+</body>
+</html>

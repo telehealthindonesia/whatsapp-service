@@ -1,0 +1,1235 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Detail Invoice - TSI WhatsApp Gateway</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/layout.css">
+  <style>
+    .hidden { display: none !important; }
+
+    .top-nav-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .breadcrumb-links {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #94a3b8;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .back-link:hover {
+      color: #f8fafc;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    button:not(.sidebar-toggle-btn):not(.sidebar-logout-btn) {
+      font-family: inherit;
+      cursor: pointer;
+      border-radius: 10px;
+      border: 1px solid var(--card-border);
+      background: rgba(30, 41, 59, 0.85);
+      color: var(--text-main);
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 500;
+      transition: all 0.16s ease;
+    }
+
+    button:not(.sidebar-toggle-btn):not(.sidebar-logout-btn):hover:not(:disabled) {
+      background: rgba(51, 65, 85, 0.95);
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    button.primary:not(.sidebar-toggle-btn):not(.sidebar-logout-btn) {
+      background: linear-gradient(135deg, #10b981, #059669);
+      border-color: rgba(16, 185, 129, 0.45);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    button.primary:not(.sidebar-toggle-btn):not(.sidebar-logout-btn):hover:not(:disabled) {
+      background: linear-gradient(135deg, #059669, #047857);
+    }
+
+    button.sm:not(.sidebar-toggle-btn):not(.sidebar-logout-btn) {
+      padding: 6px 11px;
+      font-size: 12px;
+      border-radius: 8px;
+    }
+
+    /* Two-column layout: Left = Invoice Paper (like PDF), Right = Payment & Method Switcher */
+    .invoice-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(320px, 0.95fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 1120px) {
+      .invoice-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Invoice Paper (mirrors PDF Invoice) */
+    .invoice-paper {
+      background: #ffffff;
+      color: #0f172a;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.42);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .paper-header {
+      background: #0f172a;
+      color: #fff;
+      padding: 24px 28px;
+      border-bottom: 4px solid #10b981;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+
+    .paper-brand {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+    }
+
+    .paper-logo {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      background: #10b981;
+      color: #fff;
+      font-weight: 700;
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .paper-brand h2 {
+      font-size: 17px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .paper-brand p {
+      font-size: 12px;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+
+    .paper-inv-right {
+      text-align: right;
+    }
+
+    .paper-inv-right .inv-word {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      line-height: 1.1;
+    }
+
+    .paper-inv-right .inv-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      font-weight: 600;
+      color: #6ee7b7;
+      margin-top: 4px;
+    }
+
+    .paper-inv-right .inv-type {
+      font-size: 11px;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+
+    .paper-body {
+      padding: 24px 28px 28px;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+
+    @media (max-width: 640px) {
+      .meta-grid { grid-template-columns: 1fr; }
+    }
+
+    .meta-box {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+
+    .meta-box-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .meta-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: #64748b;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+
+    .meta-name {
+      font-size: 15px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    .meta-sub {
+      font-size: 12.5px;
+      color: #475569;
+      margin-top: 3px;
+    }
+
+    .meta-kv {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12.5px;
+      padding: 4px 0;
+    }
+
+    .meta-kv span:first-child {
+      color: #64748b;
+    }
+
+    .meta-kv span:last-child {
+      font-weight: 600;
+      color: #0f172a;
+      text-align: right;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+    }
+
+    .status-badge.paid { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .status-badge.unpaid { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+    .status-badge.pending { background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; }
+    .status-badge.expired,
+    .status-badge.failed { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+    .status-badge.cancelled,
+    .status-badge.refunded { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+
+    .paper-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 18px;
+    }
+
+    .paper-table thead th {
+      background: #0f172a;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      padding: 10px 12px;
+      text-align: left;
+    }
+
+    .paper-table thead th:first-child { border-radius: 7px 0 0 7px; }
+    .paper-table thead th:last-child { border-radius: 0 7px 7px 0; text-align: right; }
+    .paper-table thead th.num,
+    .paper-table tbody td.num { text-align: right; }
+
+    .paper-table tbody td {
+      padding: 14px 12px;
+      border-bottom: 1px solid #e2e8f0;
+      font-size: 13px;
+      vertical-align: top;
+    }
+
+    .paper-totals {
+      margin-left: auto;
+      max-width: 280px;
+      font-size: 13px;
+    }
+
+    .paper-total-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 5px 8px;
+      color: #475569;
+    }
+
+    .paper-total-row strong {
+      color: #0f172a;
+    }
+
+    .paper-grand-total {
+      margin-top: 8px;
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      border-radius: 8px;
+      padding: 12px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #065f46;
+      font-weight: 700;
+    }
+
+    .paper-grand-total .amount {
+      font-size: 18px;
+      color: #047857;
+    }
+
+    .paper-footer {
+      margin-top: 22px;
+      padding-top: 14px;
+      border-top: 1px solid #e2e8f0;
+      font-size: 11.5px;
+      color: #64748b;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* Right Panel: Live Payment VA / QRIS + Change Method */
+    .pay-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .side-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 20px;
+      backdrop-filter: blur(16px);
+    }
+
+    .side-card h3 {
+      font-size: 15px;
+      font-weight: 700;
+      color: #f8fafc;
+      margin-bottom: 4px;
+    }
+
+    .side-card .sub-desc {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+    }
+
+    .va-box {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 12px;
+    }
+
+    .va-bank-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .va-bank-badge {
+      background: rgba(59, 130, 246, 0.18);
+      border: 1px solid rgba(59, 130, 246, 0.4);
+      color: #93c5fd;
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .va-number-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px dashed rgba(255, 255, 255, 0.14);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .va-number {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 18px;
+      font-weight: 700;
+      color: #6ee7b7;
+      letter-spacing: 1px;
+      word-break: break-all;
+    }
+
+    .qris-box {
+      background: #ffffff;
+      color: #0f172a;
+      border-radius: 14px;
+      padding: 18px;
+      text-align: center;
+      margin-bottom: 12px;
+    }
+
+    .qris-box img {
+      width: 220px;
+      height: 220px;
+      max-width: 100%;
+      object-fit: contain;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 6px;
+      background: #fff;
+    }
+
+    .qris-caption {
+      font-size: 12px;
+      color: #475569;
+      margin-top: 8px;
+    }
+
+    .pay-meta-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12.5px;
+      color: var(--text-muted);
+      padding: 6px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .pay-meta-row strong {
+      color: #f8fafc;
+    }
+
+    .method-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .method-option {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      padding: 10px 12px !important;
+      border-radius: 11px !important;
+      border: 1px solid rgba(255, 255, 255, 0.1) !important;
+      background: rgba(15, 23, 42, 0.65) !important;
+      text-align: left;
+    }
+
+    .method-option strong {
+      font-size: 13px;
+      color: #f8fafc;
+    }
+
+    .method-option span {
+      font-size: 11px;
+      color: #94a3b8;
+    }
+
+    .method-option.selected {
+      background: rgba(16, 185, 129, 0.16) !important;
+      border-color: rgba(16, 185, 129, 0.55) !important;
+      box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.3);
+    }
+
+    .method-option.selected strong {
+      color: #6ee7b7;
+    }
+
+    .paid-banner {
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.38);
+      border-radius: 14px;
+      padding: 16px;
+      color: #d1fae5;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .expired-banner {
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      border-radius: 14px;
+      padding: 16px;
+      color: #fecaca;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 48px 20px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      color: var(--text-muted);
+    }
+
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 500;
+      z-index: 1200;
+      max-width: 380px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: #1e293b;
+      color: #f8fafc;
+    }
+
+    .toast.success {
+      background: rgba(6, 78, 59, 0.95);
+      border-color: rgba(16, 185, 129, 0.45);
+      color: #d1fae5;
+    }
+
+    .toast.error {
+      background: rgba(127, 29, 29, 0.95);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fee2e2;
+    }
+  </style>
+</head>
+<body class="app-body">
+  <div class="app-shell">
+    <aside class="app-sidebar" id="appSidebar"></aside>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="app-main">
+      <header class="app-topbar" id="appTopbar"></header>
+
+      <main class="app-content">
+        <div class="top-nav-row">
+          <div class="breadcrumb-links">
+            <a href="/billing" class="back-link">&larr; Kembali ke Billing</a>
+            <span style="color:#475569;">|</span>
+            <a href="/subscriptions" class="back-link" id="linkToSub">Lihat Detail Langganan</a>
+          </div>
+          <div class="top-actions" id="topActions"></div>
+        </div>
+
+        <div id="loadingState" class="empty-state">Memuat detail invoice...</div>
+        <div id="errorState" class="empty-state hidden">
+          <h3>Invoice tidak ditemukan</h3>
+          <p id="errorDesc" style="margin-top:6px;">Data invoice tidak tersedia atau Anda tidak memiliki akses.</p>
+        </div>
+
+        <div id="invoiceLayout" class="invoice-layout hidden">
+          <!-- Left: Invoice Paper (mirrors PDF) -->
+          <article class="invoice-paper">
+            <div class="paper-header">
+              <div class="paper-brand">
+                <div class="paper-logo">WA</div>
+                <div>
+                  <h2>TSI WhatsApp Gateway</h2>
+                  <p>Official Subscription Invoice &amp; Billing Receipt</p>
+                </div>
+              </div>
+              <div class="paper-inv-right">
+                <div class="inv-word">INVOICE</div>
+                <div class="inv-num" id="paperInvNum">-</div>
+                <div class="inv-type" id="paperInvType">-</div>
+              </div>
+            </div>
+
+            <div class="paper-body">
+              <div class="meta-grid">
+                <div class="meta-box">
+                  <div class="meta-box-head">
+                    <span class="meta-title">Ditagihkan Kepada</span>
+                  </div>
+                  <div class="meta-name" id="paperCustName">-</div>
+                  <div class="meta-sub" id="paperCustEmail">-</div>
+                  <div class="meta-sub" style="margin-top:8px;">
+                    <span style="color:#64748b;">Langganan:</span>
+                    <strong style="color:#0f172a;" id="paperSubName">-</strong>
+                  </div>
+                  <div class="meta-sub" id="paperSubPhone"></div>
+                </div>
+
+                <div class="meta-box">
+                  <div class="meta-box-head">
+                    <span class="meta-title">Detail Tagihan</span>
+                    <span class="status-badge" id="paperStatusBadge">-</span>
+                  </div>
+                  <div class="meta-kv">
+                    <span>Tanggal Terbit</span>
+                    <span id="paperIssuedAt">-</span>
+                  </div>
+                  <div class="meta-kv">
+                    <span id="paperDueLabel">Batas Pembayaran</span>
+                    <span id="paperDueAt">-</span>
+                  </div>
+                  <div class="meta-kv">
+                    <span>Metode Bayar</span>
+                    <span id="paperPayMethod">-</span>
+                  </div>
+                  <div class="meta-kv">
+                    <span>Referensi</span>
+                    <span id="paperRef" style="font-family:'JetBrains Mono',monospace;font-size:11.5px;">-</span>
+                  </div>
+                </div>
+              </div>
+
+              <table class="paper-table">
+                <thead>
+                  <tr>
+                    <th>Deskripsi Layanan</th>
+                    <th class="num">Qty</th>
+                    <th class="num">Harga Satuan</th>
+                    <th class="num">Subtotal</th>
+                  </tr>
+                </thead>
+                <tbody id="paperItemBody"></tbody>
+              </table>
+
+              <div class="paper-totals">
+                <div class="paper-total-row">
+                  <span>Subtotal</span>
+                  <strong id="paperSubtotal">Rp0</strong>
+                </div>
+                <div class="paper-total-row">
+                  <span>Pajak (PPN)</span>
+                  <strong id="paperTax">Rp0</strong>
+                </div>
+                <div class="paper-grand-total">
+                  <span>TOTAL TAGIHAN</span>
+                  <span class="amount" id="paperTotal">Rp0</span>
+                </div>
+              </div>
+
+              <div class="paper-footer">
+                <span>Dokumen elektronik resmi TSI WhatsApp Gateway — sah tanpa tanda tangan basah.</span>
+                <span id="paperFooterId">-</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Right: Live Payment Instructions (VA / QRIS) + Switch Method -->
+          <aside class="pay-panel">
+            <!-- Active Payment Card -->
+            <section class="side-card" id="paymentStatusCard">
+              <h3 id="payCardTitle">Instruksi Pembayaran</h3>
+              <p class="sub-desc" id="payCardDesc">Selesaikan pembayaran sebelum batas waktu berakhir.</p>
+              <div id="payInstructionBody"></div>
+            </section>
+
+            <!-- Change Payment Method Card -->
+            <section class="side-card hidden" id="changeMethodCard">
+              <h3>Pilih / Ubah Metode Pembayaran</h3>
+              <p class="sub-desc">Pilih Virtual Account atau QRIS untuk langsung menampilkan nomor VA / QRIS di halaman ini, atau gunakan Midtrans Snap.</p>
+
+              <div class="method-grid" id="methodGrid">
+                <button type="button" class="method-option" data-channel="qris">
+                  <strong>QRIS</strong>
+                  <span>GoPay, OVO, DANA, m-Banking</span>
+                </button>
+                <button type="button" class="method-option" data-channel="va_bca">
+                  <strong>VA BCA</strong>
+                  <span>Virtual Account BCA</span>
+                </button>
+                <button type="button" class="method-option" data-channel="va_bni">
+                  <strong>VA BNI</strong>
+                  <span>Virtual Account BNI</span>
+                </button>
+                <button type="button" class="method-option" data-channel="va_bri">
+                  <strong>VA BRI</strong>
+                  <span>Virtual Account BRI</span>
+                </button>
+                <button type="button" class="method-option" data-channel="va_mandiri">
+                  <strong>VA Mandiri</strong>
+                  <span>Mandiri Bill Payment</span>
+                </button>
+                <button type="button" class="method-option" data-channel="va_permata">
+                  <strong>VA Permata</strong>
+                  <span>Virtual Account Permata</span>
+                </button>
+                <button type="button" class="method-option" data-channel="snap" style="grid-column: span 2;">
+                  <strong>Midtrans Snap (Semua Metode)</strong>
+                  <span>Buka popup Midtrans untuk Kartu Kredit, E-Wallet, Minimarket, dll.</span>
+                </button>
+              </div>
+
+              <button type="button" class="primary" id="btnApplyMethod" style="width:100%;" disabled>
+                Terapkan Metode Pembayaran
+              </button>
+            </section>
+          </aside>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <div id="toastEl" class="toast hidden"></div>
+
+  <script src="/assets/layout.js"></script>
+  <script>
+    (async function () {
+      const user = await window.initAppLayout({
+        title: 'Detail Invoice',
+        subtitle: 'Rincian tagihan, pembayaran VA / QRIS, dan unduh PDF',
+      });
+      if (!user) return;
+
+      const pathParts = window.location.pathname.replace(/\/+$/, '').split('/');
+      const invoiceId = decodeURIComponent(pathParts[pathParts.length - 1] || '');
+
+      const state = {
+        invoice: null,
+        subscription: null,
+        customer: null,
+        qrDataUrl: null,
+        midtrans: null,
+        canWrite: false,
+        selectedChannel: null,
+      };
+
+      const el = {
+        linkToSub: document.getElementById('linkToSub'),
+        topActions: document.getElementById('topActions'),
+        loadingState: document.getElementById('loadingState'),
+        errorState: document.getElementById('errorState'),
+        errorDesc: document.getElementById('errorDesc'),
+        invoiceLayout: document.getElementById('invoiceLayout'),
+        paperInvNum: document.getElementById('paperInvNum'),
+        paperInvType: document.getElementById('paperInvType'),
+        paperCustName: document.getElementById('paperCustName'),
+        paperCustEmail: document.getElementById('paperCustEmail'),
+        paperSubName: document.getElementById('paperSubName'),
+        paperSubPhone: document.getElementById('paperSubPhone'),
+        paperStatusBadge: document.getElementById('paperStatusBadge'),
+        paperIssuedAt: document.getElementById('paperIssuedAt'),
+        paperDueLabel: document.getElementById('paperDueLabel'),
+        paperDueAt: document.getElementById('paperDueAt'),
+        paperPayMethod: document.getElementById('paperPayMethod'),
+        paperRef: document.getElementById('paperRef'),
+        paperItemBody: document.getElementById('paperItemBody'),
+        paperSubtotal: document.getElementById('paperSubtotal'),
+        paperTax: document.getElementById('paperTax'),
+        paperTotal: document.getElementById('paperTotal'),
+        paperFooterId: document.getElementById('paperFooterId'),
+        payCardTitle: document.getElementById('payCardTitle'),
+        payCardDesc: document.getElementById('payCardDesc'),
+        payInstructionBody: document.getElementById('payInstructionBody'),
+        changeMethodCard: document.getElementById('changeMethodCard'),
+        methodGrid: document.getElementById('methodGrid'),
+        btnApplyMethod: document.getElementById('btnApplyMethod'),
+        toastEl: document.getElementById('toastEl'),
+      };
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      let toastTimer = null;
+      function showToast(msg, type = 'info') {
+        el.toastEl.textContent = msg;
+        el.toastEl.className = `toast ${type}`;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.toastEl.classList.add('hidden'), 4200);
+      }
+
+      function formatRp(amount) {
+        return 'Rp' + Math.round(Number(amount || 0)).toLocaleString('id-ID');
+      }
+
+      function formatDate(iso, withTime = true) {
+        if (!iso) return '-';
+        try {
+          return new Intl.DateTimeFormat('id-ID', {
+            dateStyle: 'medium',
+            ...(withTime ? { timeStyle: 'short' } : {}),
+          }).format(new Date(iso));
+        } catch {
+          return iso;
+        }
+      }
+
+      function formatLimit(val) {
+        if (val === null || val === undefined) return 'Unlimited';
+        return Number(val).toLocaleString('id-ID');
+      }
+
+      function statusLabel(status) {
+        const map = {
+          paid: 'LUNAS',
+          unpaid: 'BELUM BAYAR',
+          pending: 'MENUNGGU TRANSFER',
+          expired: 'KADALUARSA',
+          failed: 'GAGAL',
+          cancelled: 'DIBATALKAN',
+          refunded: 'REFUND',
+        };
+        return map[status] || String(status || '').toUpperCase();
+      }
+
+      function formatPaymentMethod(inv) {
+        if (inv.total_amount === 0) return 'Gratis (Rp0)';
+        if (inv.midtrans?.va_bank) return `Virtual Account ${inv.midtrans.va_bank}`;
+        const pt = inv.midtrans?.payment_type;
+        if (!pt) return 'Midtrans Snap';
+        const map = {
+          qris: 'QRIS',
+          bank_transfer: 'Transfer Bank (VA)',
+          echannel: 'Mandiri Bill (VA)',
+          permata: 'Virtual Account Permata',
+          gopay: 'GoPay',
+          shopeepay: 'ShopeePay',
+          credit_card: 'Kartu Kredit / Debit',
+        };
+        return map[pt.toLowerCase()] || pt.replace(/_/g, ' ').toUpperCase();
+      }
+
+      function isInvoicePayable(inv) {
+        if (!inv) return false;
+        if (inv.status !== 'unpaid' && inv.status !== 'pending') return false;
+        return Date.parse(inv.due_at) > Date.now();
+      }
+
+      async function copyText(text, label = 'Teks') {
+        try {
+          await navigator.clipboard.writeText(text);
+          showToast(`${label} berhasil disalin!`, 'success');
+        } catch {
+          showToast('Gagal menyalin otomatis. Silakan salin manual.', 'error');
+        }
+      }
+
+      async function ensureSnapLoaded(payment) {
+        if (window.snap && typeof window.snap.pay === 'function') return true;
+        if (!payment?.snap_js_url || !payment?.client_key) return false;
+        return await new Promise((resolve) => {
+          const existing = document.querySelector('script[data-midtrans-snap="1"]');
+          if (existing) {
+            existing.addEventListener('load', () => resolve(Boolean(window.snap)));
+            existing.addEventListener('error', () => resolve(false));
+            setTimeout(() => resolve(Boolean(window.snap)), 2000);
+            return;
+          }
+          const script = document.createElement('script');
+          script.src = payment.snap_js_url;
+          script.setAttribute('data-client-key', payment.client_key);
+          script.setAttribute('data-midtrans-snap', '1');
+          script.onload = () => resolve(Boolean(window.snap));
+          script.onerror = () => resolve(false);
+          document.head.appendChild(script);
+        });
+      }
+
+      async function openSnapPopup(payment) {
+        const loaded = await ensureSnapLoaded(payment);
+        if (loaded && payment.snap_token && window.snap) {
+          window.snap.pay(payment.snap_token, {
+            onSuccess: async function () {
+              showToast('Pembayaran berhasil! Memperbarui status...', 'success');
+              await syncStatus(true);
+            },
+            onPending: async function () {
+              showToast('Instruksi pembayaran dibuat. Memuat detail VA / QRIS...', 'info');
+              await syncStatus(true);
+            },
+            onError: function () {
+              showToast('Pembayaran gagal atau dibatalkan.', 'error');
+            },
+            onClose: async function () {
+              await loadInvoice();
+            },
+          });
+          return;
+        }
+        if (payment.redirect_url) {
+          window.open(payment.redirect_url, '_blank', 'noopener,noreferrer');
+        } else {
+          showToast('Popup Midtrans Snap tidak tersedia.', 'error');
+        }
+      }
+
+      async function syncStatus(silent = false) {
+        try {
+          const res = await fetch(`/api/invoices/${encodeURIComponent(invoiceId)}/sync`, {
+            method: 'POST',
+            credentials: 'same-origin',
+          });
+          const body = await res.json();
+          if (!res.ok || !body.success) {
+            if (!silent) showToast(body.message || 'Gagal memeriksa status pembayaran.', 'error');
+            return;
+          }
+          if (!silent || body.data?.activated) {
+            showToast(body.message || 'Status diperbarui.', body.data?.activated ? 'success' : 'info');
+          }
+          await loadInvoice();
+        } catch (err) {
+          if (!silent) showToast(err.message || 'Gagal sinkronisasi status.', 'error');
+        }
+      }
+
+      function render() {
+        const inv = state.invoice;
+        const sub = state.subscription;
+        const cust = state.customer || {};
+        const snap = inv.tarif_snapshot || {};
+        const lim = snap.limits || {};
+        const payable = isInvoicePayable(inv);
+
+        if (sub?.id) {
+          el.linkToSub.href = `/subscriptions/${encodeURIComponent(sub.id)}`;
+          el.linkToSub.textContent = `Langganan: ${sub.nama_langganan}`;
+        }
+
+        // Top actions
+        const actions = [];
+        if (state.canWrite && payable) {
+          actions.push(`<button type="button" id="btnTopSync">Cek Status Pembayaran</button>`);
+        }
+        actions.push(
+          `<a href="/api/invoices/${encodeURIComponent(inv.id)}/pdf" target="_blank" rel="noopener noreferrer" style="text-decoration:none;"><button type="button">Lihat PDF</button></a>`
+        );
+        actions.push(
+          `<a href="/api/invoices/${encodeURIComponent(inv.id)}/pdf?download=1" style="text-decoration:none;"><button type="button" class="primary">Unduh PDF</button></a>`
+        );
+        el.topActions.innerHTML = actions.join('');
+
+        const btnTopSync = document.getElementById('btnTopSync');
+        if (btnTopSync) {
+          btnTopSync.addEventListener('click', async () => {
+            btnTopSync.disabled = true;
+            await syncStatus(false);
+            btnTopSync.disabled = false;
+          });
+        }
+
+        // Left: Invoice Paper
+        el.paperInvNum.textContent = inv.invoice_number;
+        el.paperInvType.textContent =
+          inv.type === 'renewal' ? 'Tagihan Perpanjangan Langganan' : 'Tagihan Aktivasi Langganan';
+
+        el.paperCustName.textContent = cust.name || 'Pelanggan';
+        el.paperCustEmail.textContent = cust.email || cust.user_id || '';
+        el.paperSubName.textContent = sub?.nama_langganan || inv.subscription_id;
+        el.paperSubPhone.textContent = sub?.notify_phone ? `WA Notifikasi: ${sub.notify_phone}` : '';
+
+        el.paperStatusBadge.className = `status-badge ${inv.status}`;
+        el.paperStatusBadge.textContent = statusLabel(inv.status);
+
+        el.paperIssuedAt.textContent = formatDate(inv.issued_at, true);
+        if (inv.paid_at) {
+          el.paperDueLabel.textContent = 'Tanggal Lunas';
+          el.paperDueAt.textContent = formatDate(inv.paid_at, true);
+        } else {
+          el.paperDueLabel.textContent = 'Batas Pembayaran';
+          el.paperDueAt.textContent = formatDate(inv.due_at, true);
+        }
+        el.paperPayMethod.textContent = formatPaymentMethod(inv);
+        el.paperRef.textContent = inv.midtrans?.transaction_id || inv.midtrans?.order_id || inv.id;
+
+        const isYearly = snap.billed === 'yearly';
+        const unitLabel = isYearly ? 'tahun' : 'bulan';
+        const typeLabel = inv.type === 'renewal' ? 'Perpanjangan' : 'Langganan Baru';
+        const extraLine =
+          inv.applied_start_periode && inv.applied_end_periode
+            ? `<div style="color:#059669;font-size:12px;font-weight:600;margin-top:4px;">Periode aktif: ${escapeHtml(formatDate(inv.applied_start_periode, false))} s/d ${escapeHtml(formatDate(inv.applied_end_periode, false))}</div>`
+            : `<div style="color:#64748b;font-size:11.5px;margin-top:4px;">Kuota: ${escapeHtml(formatLimit(lim.max_sessions))} Sesi · ${escapeHtml(formatLimit(lim.max_messages_per_month))} Pesan/bln · Broadcast: ${lim.allow_broadcast === false ? 'Tidak' : 'Ya'}</div>`;
+
+        el.paperItemBody.innerHTML = `
+          <tr>
+            <td>
+              <div style="font-weight:700;color:#0f172a;">${escapeHtml(typeLabel)} — Paket ${escapeHtml(snap.name || '-')}</div>
+              <div style="color:#475569;font-size:12px;margin-top:2px;">Langganan: ${escapeHtml(sub?.nama_langganan || '-')} (${isYearly ? 'Tahunan' : 'Bulanan'})</div>
+              ${extraLine}
+            </td>
+            <td class="num" style="font-weight:600;">${inv.qty} ${unitLabel}</td>
+            <td class="num">${escapeHtml(formatRp(inv.unit_price))}</td>
+            <td class="num" style="font-weight:700;">${escapeHtml(formatRp(inv.subtotal))}</td>
+          </tr>
+        `;
+
+        el.paperSubtotal.textContent = formatRp(inv.subtotal);
+        el.paperTax.textContent = formatRp(inv.tax_amount);
+        el.paperTotal.textContent = formatRp(inv.total_amount);
+        el.paperFooterId.textContent = `ID: ${inv.id}`;
+
+        // Right: Payment Instructions Panel
+        if (inv.status === 'paid') {
+          el.payCardTitle.textContent = 'Pembayaran Terkonfirmasi';
+          el.payCardDesc.textContent = 'Invoice ini sudah lunas dan langganan telah diaktifkan.';
+          el.payInstructionBody.innerHTML = `
+            <div class="paid-banner">
+              <strong>LUNAS</strong> pada ${escapeHtml(formatDate(inv.paid_at, true))}.<br>
+              Metode: <strong>${escapeHtml(formatPaymentMethod(inv))}</strong><br>
+              Total dibayar: <strong>${escapeHtml(formatRp(inv.total_amount))}</strong>
+            </div>
+          `;
+          el.changeMethodCard.classList.add('hidden');
+        } else if (!payable) {
+          el.payCardTitle.textContent = 'Tagihan Tidak Aktif';
+          el.payCardDesc.textContent = 'Invoice ini sudah kadaluarsa, gagal, atau dibatalkan.';
+          el.payInstructionBody.innerHTML = `
+            <div class="expired-banner">
+              Status invoice: <strong>${escapeHtml(statusLabel(inv.status))}</strong>.<br>
+              Silakan buka halaman detail langganan untuk menerbitkan invoice baru.
+            </div>
+            ${sub?.id ? `<a href="/subscriptions/${encodeURIComponent(sub.id)}" style="text-decoration:none;display:block;margin-top:12px;"><button type="button" class="primary" style="width:100%;">Buka Detail Langganan</button></a>` : ''}
+          `;
+          el.changeMethodCard.classList.add('hidden');
+        } else {
+          // Payable: tampilkan VA / QRIS / Snap
+          const mt = inv.midtrans || {};
+          el.payCardTitle.textContent = 'Instruksi Pembayaran';
+          el.payCardDesc.textContent = `Selesaikan pembayaran sebelum ${formatDate(inv.due_at, true)}.`;
+
+          let bodyHtml = '';
+
+          if (mt.va_number) {
+            bodyHtml += `
+              <div class="va-box">
+                <div class="va-bank-row">
+                  <span class="va-bank-badge">VA ${escapeHtml(mt.va_bank || 'BANK')}</span>
+                  <span style="font-size:12px;color:#94a3b8;">Virtual Account</span>
+                </div>
+                ${
+                  mt.biller_code
+                    ? `<div class="pay-meta-row" style="margin-bottom:8px;"><span>Kode Perusahaan (Biller Code)</span><strong class="mono">${escapeHtml(mt.biller_code)}</strong></div>`
+                    : ''
+                }
+                <div class="va-number-row">
+                  <span class="va-number" id="vaNumText">${escapeHtml(mt.va_number)}</span>
+                  <button type="button" class="sm primary" id="btnCopyVa">Salin</button>
+                </div>
+              </div>
+            `;
+          } else if (state.qrDataUrl || mt.qr_url) {
+            const imgSrc = state.qrDataUrl || mt.qr_url;
+            bodyHtml += `
+              <div class="qris-box">
+                <div style="font-weight:700;font-size:14px;margin-bottom:10px;">Scan QRIS untuk Membayar</div>
+                <img src="${escapeHtml(imgSrc)}" alt="QRIS Payment">
+                <div class="qris-caption">Mendukung GoPay, OVO, DANA, ShopeePay, BCA Mobile, Livin', BRImo, dan semua aplikasi berlogo QRIS.</div>
+                ${
+                  state.qrDataUrl
+                    ? `<a href="${escapeHtml(state.qrDataUrl)}" download="QRIS-${escapeHtml(inv.invoice_number)}.png" style="text-decoration:none;display:inline-block;margin-top:10px;"><button type="button" class="sm primary">Unduh Gambar QRIS</button></a>`
+                    : ''
+                }
+              </div>
+            `;
+          } else if (mt.snap_token) {
+            bodyHtml += `
+              <div class="va-box" style="text-align:center;">
+                <div style="font-size:13px;color:#cbd5e1;margin-bottom:12px;">
+                  Anda belum memilih metode pembayaran VA / QRIS langsung. Pilih metode di bawah agar VA / QRIS langsung tampil di halaman ini, atau buka popup Midtrans Snap:
+                </div>
+                <button type="button" class="primary" id="btnOpenSnap" style="width:100%;">Buka Popup Pembayaran Midtrans</button>
+              </div>
+            `;
+          } else {
+            bodyHtml += `
+              <div class="va-box" style="text-align:center;color:#cbd5e1;font-size:13px;">
+                Silakan pilih metode pembayaran (VA / QRIS) di panel bawah untuk menampilkan instruksi pembayaran.
+              </div>
+            `;
+          }
+
+          bodyHtml += `
+            <div class="pay-meta-row">
+              <span>Total Bayar</span>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <strong>${escapeHtml(formatRp(inv.total_amount))}</strong>
+                <button type="button" class="sm" id="btnCopyAmount">Salin</button>
+              </div>
+            </div>
+            <div class="pay-meta-row">
+              <span>Batas Waktu</span>
+              <strong>${escapeHtml(formatDate(inv.due_at, true))}</strong>
+            </div>
+            <div style="margin-top:12px;">
+              <button type="button" id="btnPanelSync" style="width:100%;">Saya Sudah Bayar — Cek Status</button>
+            </div>
+          `;
+
+          el.payInstructionBody.innerHTML = bodyHtml;
+
+          const btnCopyVa = document.getElementById('btnCopyVa');
+          if (btnCopyVa) btnCopyVa.addEventListener('click', () => copyText(mt.va_number, 'Nomor VA'));
+          const btnCopyAmount = document.getElementById('btnCopyAmount');
+          if (btnCopyAmount) btnCopyAmount.addEventListener('click', () => copyText(String(Math.round(inv.total_amount)), 'Nominal'));
+          const btnPanelSync = document.getElementById('btnPanelSync');
+          if (btnPanelSync) {
+            btnPanelSync.addEventListener('click', async () => {
+              btnPanelSync.disabled = true;
+              await syncStatus(false);
+              btnPanelSync.disabled = false;
+            });
+          }
+          const btnOpenSnap = document.getElementById('btnOpenSnap');
+          if (btnOpenSnap) {
+            btnOpenSnap.addEventListener('click', async () => {
+              try {
+                const res = await fetch(`/api/invoices/${encodeURIComponent(invoiceId)}/pay`, {
+                  method: 'POST',
+                  credentials: 'same-origin',
+                });
+                const body = await res.json();
+                if (!res.ok || !body.success) throw new Error(body.message || 'Gagal membuka Midtrans.');
+                await openSnapPopup(body.data.payment);
+              } catch (err) {
+                showToast(err.message || 'Gagal membuka Midtrans.', 'error');
+              }
+            });
+          }
+
+          // Tampilkan panel ubah metode pembayaran untuk user yang punya akses write
+          if (state.canWrite) {
+            el.changeMethodCard.classList.remove('hidden');
+            highlightCurrentChannel(mt.payment_channel || null);
+          } else {
+            el.changeMethodCard.classList.add('hidden');
+          }
+        }
+
+        el.loadingState.classList.add('hidden');
+        el.errorState.classList.add('hidden');
+        el.invoiceLayout.classList.remove('hidden');
+      }
+
+      function highlightCurrentChannel(channel) {
+        state.selectedChannel = channel;
+        el.methodGrid.querySelectorAll('button[data-channel]').forEach((btn) => {
+          btn.classList.toggle('selected', btn.dataset.channel === channel);
+        });
+        el.btnApplyMethod.disabled = !state.selectedChannel;
+      }
+
+      async function loadInvoice() {
+        try {
+          const res = await fetch(`/api/invoices/${encodeURIComponent(invoiceId)}`, {
+            credentials: 'same-origin',
+          });
+          const body = await res.json();
+          if (!res.ok || !body.success) {
+            throw new Error(body.message || 'Invoice tidak ditemukan.');
+          }
+          state.invoice = body.data.invoice;
+          state.subscription = body.data.subscription;
+          state.customer = body.data.customer;
+          state.qrDataUrl = body.data.qr_data_url || null;
+          state.midtrans = body.data.midtrans || null;
+          state.canWrite = Boolean(body.data.can_write);
+          render();
+        } catch (err) {
+          el.loadingState.classList.add('hidden');
+          el.invoiceLayout.classList.add('hidden');
+          el.errorState.classList.remove('hidden');
+          el.errorDesc.textContent = err.message || 'Gagal memuat invoice.';
+        }
+      }
+
+      el.methodGrid.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-channel]');
+        if (!btn) return;
+        highlightCurrentChannel(btn.dataset.channel);
+      });
+
+      el.btnApplyMethod.addEventListener('click', async () => {
+        if (!state.selectedChannel) return;
+        el.btnApplyMethod.disabled = true;
+        const origText = el.btnApplyMethod.textContent;
+        el.btnApplyMethod.textContent = 'Memproses metode pembayaran...';
+        try {
+          const res = await fetch(`/api/invoices/${encodeURIComponent(invoiceId)}/payment-method`, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ channel: state.selectedChannel }),
+          });
+          const body = await res.json();
+          if (!res.ok || !body.success) {
+            throw new Error(body.message || 'Gagal mengubah metode pembayaran.');
+          }
+
+          state.invoice = body.data.invoice;
+          state.qrDataUrl = body.data.qr_data_url || null;
+          showToast('Metode pembayaran diperbarui!', 'success');
+          render();
+
+          if (state.selectedChannel === 'snap' && body.data.payment?.snap_token) {
+            await openSnapPopup(body.data.payment);
+          }
+        } catch (err) {
+          showToast(err.message || 'Gagal mengubah metode pembayaran.', 'error');
+        } finally {
+          el.btnApplyMethod.textContent = origText;
+          el.btnApplyMethod.disabled = !state.selectedChannel;
+        }
+      });
+
+      await loadInvoice();
+    })();
+  </script>
+</body>
+</html>

@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { whatsAppCore } from '../core/baileys.js';
 import { resolveRequestUserId } from '../middlewares/auth.js';
 import { cleanPhoneNumber } from '../utils/phone.js';
+import { assertActiveSubscriptionForSession } from '../services/quotaService.js';
 import { z } from 'zod';
 
 export class SessionController {
@@ -32,6 +33,7 @@ export class SessionController {
   public static async getQrCode(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const ownerUserId = resolveRequestUserId(req);
+      await assertActiveSubscriptionForSession(ownerUserId);
       const session = await whatsAppCore.ensureInitialized(ownerUserId);
       const state = session.getState();
 
@@ -82,6 +84,7 @@ export class SessionController {
   ): Promise<void> {
     try {
       const ownerUserId = resolveRequestUserId(req);
+      await assertActiveSubscriptionForSession(ownerUserId);
       const schema = z.object({
         phoneNumber: z.string().min(8, 'Phone number must be at least 8 digits'),
       });
@@ -108,6 +111,7 @@ export class SessionController {
   public static async restart(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const ownerUserId = resolveRequestUserId(req);
+      await assertActiveSubscriptionForSession(ownerUserId);
       await whatsAppCore.restart(ownerUserId);
       res.json({
         success: true,

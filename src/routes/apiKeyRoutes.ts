@@ -2,6 +2,7 @@ import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { isAdminRole, requireDashboardSession, requireWriteRole } from '../services/dashboardAuth.js';
 import { assertSafeExternalUrl } from '../utils/urlSecurity.js';
+import { assertCanCreateApiKey } from '../services/quotaService.js';
 import {
   API_KEY_STATUSES,
   createApiKey,
@@ -152,6 +153,9 @@ router.get('/:id', async (req, res) => {
 router.post('/', requireWriteRole, async (req, res) => {
   const user = req.dashboardUser!;
   const payload = createApiKeySchema.parse(req.body);
+  if (payload.status === 'active') {
+    await assertCanCreateApiKey(user.id);
+  }
   if (payload.callback_url) {
     await assertSafeExternalUrl(payload.callback_url);
   }

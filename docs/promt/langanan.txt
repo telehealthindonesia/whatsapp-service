@@ -1,0 +1,20 @@
+buatkan perencanaan yang proper untuk  feature manajemen langganan yang dilakukan oleh user
+
+user hanya dapat melihat daftar harga
+user dapat memlihat daftar langganan saya
+
+tabel subcriptions 
+- id
+- user_id
+- nama langganan
+- start_periode
+- end_periode
+- last_invoice_id
+
+user membuat langganana, pilih tarif, tentukan qty, terbit invoice, bayar mengguanan payement gateway midtrans
+
+jika sudah bayar otomatis aktivasi langganan 
+setiap langganan memiliki banyak invoice
+
+
+buatkan perencanaan ini secara lengkap dan jelas agar dapat di pahami dengan mudah, berikan masukan juga untuk perencanaan ini agar system dapat berjalan dengan baik, mudah digunaan

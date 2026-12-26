@@ -10,9 +10,13 @@ import { apiKeyAuth } from './middlewares/auth.js';
 import { errorHandler } from './middlewares/errorHandler.js';
 import routes from './routes/index.js';
 import dashboardAuthRoutes from './routes/dashboardAuthRoutes.js';
+import publicTarifRoutes from './routes/publicTarifRoutes.js';
+import midtransWebhookRoutes from './routes/midtransWebhookRoutes.js';
 import { getDashboardSession, hasDashboardSession, isAdminRole } from './services/dashboardAuth.js';
+import { getMidtransOrigins } from './services/midtransService.js';
 import { swaggerSpec } from './docs/swagger.js';
 import { initReportScheduler } from './queues/reportScheduler.js';
+import { initSubscriptionScheduler } from './queues/subscriptionScheduler.js';
 
 import fs from 'fs';
 
@@ -32,18 +36,19 @@ app.use((req, res, next) => {
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   res.setHeader('X-XSS-Protection', '0');
 
-  // Content-Security-Policy (kompatibel dengan Google Sign-In, Google Fonts, dan QR data: URI)
+  // Content-Security-Policy (kompatibel dengan Google Sign-In, Midtrans Snap, Google Fonts, dan QR data: URI)
   if (!req.path.startsWith('/api-docs')) {
+    const { snapOrigin, apiOrigin } = getMidtransOrigins();
     res.setHeader(
       'Content-Security-Policy',
       [
         "default-src 'self'",
-        "script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client",
+        `script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client ${snapOrigin}`,
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style",
         "font-src 'self' https://fonts.gstatic.com",
-        "img-src 'self' data: https://*.googleusercontent.com",
-        "connect-src 'self' https://accounts.google.com/gsi/",
-        "frame-src https://accounts.google.com/gsi/",
+        `img-src 'self' data: https://*.googleusercontent.com ${snapOrigin}`,
+        `connect-src 'self' https://accounts.google.com/gsi/ ${snapOrigin} ${apiOrigin}`,
+        `frame-src https://accounts.google.com/gsi/ ${snapOrigin}`,
         "object-src 'none'",
         "base-uri 'self'",
         "frame-ancestors 'none'",
@@ -89,8 +94,10 @@ app.get('/login', (_req, res) => {
   res.sendFile(path.join(publicDir, 'login.html'));
 });
 
-// OTP endpoints are public; all other API routes require a dashboard session or API key.
+// Public endpoints (auth, public active tariff catalog, & Midtrans payment webhook)
 app.use('/api/auth', dashboardAuthRoutes);
+app.use('/api/public/tarif', publicTarifRoutes);
+app.use('/api/webhooks/midtrans', midtransWebhookRoutes);
 app.use('/api', apiKeyAuth);
 app.use('/api', routes);
 
@@ -185,6 +192,26 @@ app.get('/chat', async (req, res) => {
   await sendDashboardPage(req, res, 'chat.html', 'any');
 });
 
+app.get('/tarif', async (req, res) => {
+  await sendDashboardPage(req, res, 'tarif.html', 'any');
+});
+
+app.get('/subscriptions', async (req, res) => {
+  await sendDashboardPage(req, res, 'subscriptions.html', 'any');
+});
+
+app.get('/subscriptions/:id', async (req, res) => {
+  await sendDashboardPage(req, res, 'subscription-detail.html', 'any');
+});
+
+app.get('/billing', async (req, res) => {
+  await sendDashboardPage(req, res, 'billing.html', 'any');
+});
+
+app.get('/invoices/:id', async (req, res) => {
+  await sendDashboardPage(req, res, 'invoice-detail.html', 'any');
+});
+
 // Prevent direct access to dashboard HTML and static files without a session.
 app.use(async (req, res, next) => {
   if (req.path.startsWith('/api/')) {
@@ -224,6 +251,7 @@ const server = app.listen(config.port, async () => {
 
   await whatsAppCore.initAll();
   await initReportScheduler();
+  await initSubscriptionScheduler();
 });
 
 // Graceful shutdown

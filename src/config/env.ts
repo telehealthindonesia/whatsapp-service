@@ -75,4 +75,25 @@ export const config = {
   chat: {
     encryptionKey: (process.env.CHAT_ENCRYPTION_KEY || '').trim(),
   },
+
+  subscription: {
+    contactWa: (process.env.SUBSCRIPTION_CONTACT_WA || '').replace(/\D+/g, ''),
+    enforcementEnabled: process.env.SUBSCRIPTION_ENFORCEMENT_ENABLED !== 'false',
+    invoiceExpiryHours: Math.min(
+      168,
+      Math.max(1, parseInt(process.env.INVOICE_EXPIRY_HOURS || '24', 10) || 24)
+    ),
+    schedulerCron: (process.env.SUBSCRIPTION_SCHEDULER_CRON || '0 * * * *').trim(),
+    notifySessionUserId: (process.env.SUBSCRIPTION_NOTIFY_SESSION_USER_ID || 'super_admin').trim(),
+    appBaseUrl: (process.env.APP_BASE_URL || `http://localhost:${parseInt(process.env.PORT || '3500', 10)}`)
+      .trim()
+      .replace(/\/+$/, ''),
+  },
+
+  midtrans: {
+    isProduction: process.env.MIDTRANS_IS_PRODUCTION === 'true',
+    serverKey: (process.env.MIDTRANS_SERVER_KEY || '').trim(),
+    clientKey: (process.env.MIDTRANS_CLIENT_KEY || '').trim(),
+    merchantId: (process.env.MIDTRANS_MERCHANT_ID || '').trim(),
+  },
 };

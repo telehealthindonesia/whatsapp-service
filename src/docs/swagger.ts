@@ -24,6 +24,7 @@ export const swaggerSpec = {
     { name: 'API Keys', description: 'Manajemen API Key dinamis (buat, edit, rotasi, status, masa berlaku, callback webhook)' },
     { name: 'Users', description: 'Manajemen user dinamis di database (role, status, dan login Google OAuth)' },
     { name: 'Monitoring', description: 'Monitoring terpusat seluruh sesi WhatsApp user, antrean BullMQ, dan aktivitas API Key (khusus admin)' },
+    { name: 'Tarif Langganan', description: 'Manajemen tarif langganan WhatsApp Service (CRUD khusus Super Admin; lihat tarif untuk role lain dan publik)' },
     { name: 'Dashboard Auth', description: 'Autentikasi (lokal & Google OAuth) dan manajemen akun dashboard' },
   ],
   components: {
@@ -52,6 +53,39 @@ export const swaggerSpec = {
         properties: {
           success: { type: 'boolean', example: false },
           message: { type: 'string', example: 'Unauthorized: Dashboard login or a valid API Key is required.' },
+        },
+      },
+      TarifLimits: {
+        type: 'object',
+        properties: {
+          max_sessions: { type: 'integer', nullable: true, example: 5 },
+          max_messages_per_month: { type: 'integer', nullable: true, example: 50000 },
+          max_api_keys: { type: 'integer', nullable: true, example: 10 },
+          allow_broadcast: { type: 'boolean', example: true },
+        },
+      },
+      TarifApp: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', example: 'trf_a1b2c3d4e5f67890' },
+          name: { type: 'string', example: 'Paket Pro' },
+          description: { type: 'string', nullable: true, example: 'Multi-operator, broadcast terjadwal, dan prioritas antrean.' },
+          price: { type: 'number', example: 249000 },
+          original_price: { type: 'number', nullable: true, example: 299000 },
+          unit: { type: 'string', example: 'IDR', description: 'Kode mata uang ISO 4217 (IDR, USD, EUR, dll.)' },
+          billed: { type: 'string', enum: ['monthly', 'yearly'], example: 'monthly' },
+          badge: { type: 'string', nullable: true, example: 'Populer' },
+          features: {
+            type: 'array',
+            items: { type: 'string' },
+            example: ['Hingga 5 Nomor WhatsApp Aktif', 'Kuota 50.000 Pesan / Bulan'],
+          },
+          limits: { $ref: '#/components/schemas/TarifLimits' },
+          trial_days: { type: 'integer', example: 14 },
+          sort_order: { type: 'integer', example: 1 },
+          is_active: { type: 'boolean', example: true },
+          created_at: { type: 'string', format: 'date-time' },
+          update_at: { type: 'string', format: 'date-time' },
         },
       },
       QueuedMessageResponse: {
@@ -1239,6 +1273,309 @@ export const swaggerSpec = {
         responses: {
           '200': { description: 'Sesi WhatsApp user berhasil di-logout' },
           '403': { description: 'Hanya Super Admin / Admin' },
+        },
+      },
+    },
+
+    '/api/public/tarif': {
+      get: {
+        tags: ['Tarif Langganan'],
+        summary: 'Katalog tarif langganan aktif (publik, tanpa login, rate-limited per IP)',
+        security: [],
+        parameters: [
+          { name: 'unit', in: 'query', required: false, schema: { type: 'string', example: 'IDR' } },
+          { name: 'billed', in: 'query', required: false, schema: { type: 'string', enum: ['monthly', 'yearly'] } },
+        ],
+        responses: {
+          '200': { description: 'Daftar tarif aktif untuk katalog publik' },
+          '429': { description: 'Rate limit terlampaui' },
+          '503': { description: 'Firebase Realtime Database belum dikonfigurasi' },
+        },
+      },
+    },
+
+    '/api/tarif': {
+      get: {
+        tags: ['Tarif Langganan'],
+        summary: 'Daftar tarif langganan (Super Admin & Admin melihat semua; role lain/API Key hanya melihat yang aktif)',
+        parameters: [
+          { name: 'unit', in: 'query', required: false, schema: { type: 'string', example: 'IDR' } },
+          { name: 'billed', in: 'query', required: false, schema: { type: 'string', enum: ['monthly', 'yearly'] } },
+          { name: 'is_active', in: 'query', required: false, schema: { type: 'boolean' }, description: 'Hanya berlaku untuk Super Admin dan Admin' },
+          { name: 'search', in: 'query', required: false, schema: { type: 'string' } },
+        ],
+        responses: {
+          '200': { description: 'Daftar tarif langganan' },
+          '401': { description: 'Unauthorized' },
+        },
+      },
+      post: {
+        tags: ['Tarif Langganan'],
+        summary: 'Tambah tarif langganan baru (khusus Super Admin)',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['name', 'price', 'billed'],
+                properties: {
+                  name: { type: 'string', example: 'Paket Pro' },
+                  description: { type: 'string', nullable: true },
+                  price: { type: 'number', example: 249000 },
+                  original_price: { type: 'number', nullable: true, example: 299000 },
+                  unit: { type: 'string', example: 'IDR' },
+                  billed: { type: 'string', enum: ['monthly', 'yearly'], example: 'monthly' },
+                  badge: { type: 'string', nullable: true, example: 'Populer' },
+                  features: { type: 'array', items: { type: 'string' } },
+                  limits: { $ref: '#/components/schemas/TarifLimits' },
+                  trial_days: { type: 'integer', example: 14 },
+                  sort_order: { type: 'integer', example: 1 },
+                  is_active: { type: 'boolean', example: true },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '201': { description: 'Tarif berhasil ditambahkan' },
+          '400': { description: 'Validasi payload gagal' },
+          '403': { description: 'Hanya Super Admin yang dapat mengelola tarif' },
+          '409': { description: 'Kombinasi nama, mata uang, dan periode sudah ada' },
+        },
+      },
+    },
+
+    '/api/tarif/{id}': {
+      get: {
+        tags: ['Tarif Langganan'],
+        summary: 'Detail satu tarif langganan',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', example: 'trf_a1b2c3d4e5f67890' } }],
+        responses: {
+          '200': { description: 'Detail tarif' },
+          '404': { description: 'Tarif tidak ditemukan' },
+        },
+      },
+      patch: {
+        tags: ['Tarif Langganan'],
+        summary: 'Perbarui data atau status tarif langganan (khusus Super Admin)',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', example: 'trf_a1b2c3d4e5f67890' } }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  name: { type: 'string' },
+                  description: { type: 'string', nullable: true },
+                  price: { type: 'number' },
+                  original_price: { type: 'number', nullable: true },
+                  unit: { type: 'string' },
+                  billed: { type: 'string', enum: ['monthly', 'yearly'] },
+                  badge: { type: 'string', nullable: true },
+                  features: { type: 'array', items: { type: 'string' } },
+                  limits: { $ref: '#/components/schemas/TarifLimits' },
+                  trial_days: { type: 'integer' },
+                  sort_order: { type: 'integer' },
+                  is_active: { type: 'boolean' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Tarif berhasil diperbarui' },
+          '400': { description: 'Validasi payload gagal' },
+          '403': { description: 'Hanya Super Admin yang dapat mengelola tarif' },
+          '404': { description: 'Tarif tidak ditemukan' },
+          '409': { description: 'Kombinasi nama, mata uang, dan periode sudah ada' },
+        },
+      },
+      delete: {
+        tags: ['Tarif Langganan'],
+        summary: 'Hapus tarif langganan (khusus Super Admin; ditolak 409 jika sudah dipakai langganan)',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', example: 'trf_a1b2c3d4e5f67890' } }],
+        responses: {
+          '200': { description: 'Tarif berhasil dihapus' },
+          '403': { description: 'Hanya Super Admin yang dapat mengelola tarif' },
+          '404': { description: 'Tarif tidak ditemukan' },
+          '409': { description: 'Tarif sudah digunakan oleh langganan' },
+        },
+      },
+    },
+
+    '/api/subscriptions': {
+      get: {
+        tags: ['Langganan'],
+        summary: 'Daftar langganan milik user login (admin/super_admin dapat menggunakan ?scope=all)',
+        parameters: [
+          { name: 'scope', in: 'query', required: false, schema: { type: 'string', enum: ['mine', 'all'] } },
+          { name: 'status', in: 'query', required: false, schema: { type: 'string', enum: ['pending_payment', 'active', 'expired', 'cancelled', 'suspended'] } },
+          { name: 'search', in: 'query', required: false, schema: { type: 'string' } },
+        ],
+        responses: {
+          '200': { description: 'Daftar langganan beserta ringkasan invoice terakhir' },
+        },
+      },
+      post: {
+        tags: ['Langganan'],
+        summary: 'Buat langganan baru, terbitkan invoice awal, dan buat sesi pembayaran Midtrans Snap',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['nama_langganan', 'tarif_id', 'qty'],
+                properties: {
+                  nama_langganan: { type: 'string', example: 'WA Notifikasi Toko Utama' },
+                  tarif_id: { type: 'string', example: 'trf_a1b2c3d4e5f67890' },
+                  qty: { type: 'integer', minimum: 1, maximum: 36, example: 3 },
+                  notify_phone: { type: 'string', nullable: true, example: '6281234567890' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '201': { description: 'Langganan & invoice dibuat beserta snap_token Midtrans' },
+          '400': { description: 'Payload tidak valid atau tarif non-IDR' },
+          '403': { description: 'Role viewer bersifat read-only' },
+        },
+      },
+    },
+
+    '/api/subscriptions/quota': {
+      get: {
+        tags: ['Langganan'],
+        summary: 'Ringkasan kuota paket aktif dan pemakaian bulan berjalan (pesan, sesi, API Key, akses broadcast)',
+        responses: {
+          '200': { description: 'Data kuota & pemakaian user' },
+        },
+      },
+    },
+
+    '/api/subscriptions/{id}': {
+      get: {
+        tags: ['Langganan'],
+        summary: 'Detail langganan beserta seluruh riwayat invoice-nya',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', example: 'sub_a1b2c3d4e5f67890' } }],
+        responses: {
+          '200': { description: 'Detail langganan dan array invoices' },
+          '404': { description: 'Langganan tidak ditemukan' },
+        },
+      },
+      patch: {
+        tags: ['Langganan'],
+        summary: 'Ubah nama langganan atau nomor WA notifikasi',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  nama_langganan: { type: 'string' },
+                  notify_phone: { type: 'string', nullable: true },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Langganan berhasil diperbarui' },
+        },
+      },
+    },
+
+    '/api/subscriptions/{id}/renew': {
+      post: {
+        tags: ['Langganan'],
+        summary: 'Terbitkan invoice perpanjangan atau buat ulang invoice untuk langganan yang sama',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['qty'],
+                properties: {
+                  tarif_id: { type: 'string' },
+                  qty: { type: 'integer', minimum: 1, maximum: 36, example: 1 },
+                  replace_pending_invoice: { type: 'boolean', default: false },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '201': { description: 'Invoice baru diterbitkan beserta snap_token' },
+          '409': { description: 'Masih ada invoice aktif (unpaid/pending) pada langganan ini' },
+        },
+      },
+    },
+
+    '/api/subscriptions/{id}/cancel': {
+      post: {
+        tags: ['Langganan'],
+        summary: 'Batalkan langganan yang masih berstatus pending_payment',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': { description: 'Langganan dibatalkan' },
+          '400': { description: 'Hanya langganan pending_payment yang bisa dibatalkan' },
+        },
+      },
+    },
+
+    '/api/invoices': {
+      get: {
+        tags: ['Langganan'],
+        summary: 'Daftar invoice milik user login',
+        parameters: [
+          { name: 'subscription_id', in: 'query', required: false, schema: { type: 'string' } },
+          { name: 'status', in: 'query', required: false, schema: { type: 'string' } },
+        ],
+        responses: {
+          '200': { description: 'Daftar invoice' },
+        },
+      },
+    },
+
+    '/api/invoices/{id}/pay': {
+      post: {
+        tags: ['Langganan'],
+        summary: 'Ambil snap_token untuk melanjutkan pembayaran invoice yang belum lunas',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': { description: 'Data pembayaran Midtrans Snap' },
+          '400': { description: 'Invoice sudah lunas atau kadaluarsa' },
+        },
+      },
+    },
+
+    '/api/invoices/{id}/sync': {
+      post: {
+        tags: ['Langganan'],
+        summary: 'Sinkronkan status pembayaran invoice langsung dari Midtrans Core API (cooldown 10 detik)',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': { description: 'Hasil sinkronisasi status invoice & aktivasi otomatis bila lunas' },
+          '429': { description: 'Cooldown 10 detik belum selesai' },
+        },
+      },
+    },
+
+    '/api/webhooks/midtrans': {
+      post: {
+        tags: ['Langganan'],
+        summary: 'Webhook HTTP Notification dari Midtrans (verifikasi SHA-512 signature & aktivasi otomatis idempoten)',
+        security: [],
+        responses: {
+          '200': { description: 'Webhook diproses' },
+          '403': { description: 'Signature key tidak valid' },
         },
       },
     },

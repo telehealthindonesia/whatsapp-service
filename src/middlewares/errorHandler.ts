@@ -23,8 +23,12 @@ export function errorHandler(
   }
 
   const statusCode = err.status || err.statusCode || 500;
-  res.status(statusCode).json({
+  const responseBody: Record<string, unknown> = {
     success: false,
     message: err.message || 'Internal Server Error',
-  });
+  };
+  if (err.details && typeof err.details === 'object') {
+    Object.assign(responseBody, err.details);
+  }
+  res.status(statusCode).json(responseBody);
 }

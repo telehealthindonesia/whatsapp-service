@@ -7,6 +7,7 @@ import { resolveRequestUserId } from '../middlewares/auth.js';
 import { isAdminRole } from '../services/dashboardAuth.js';
 import { listContacts, type ContactRecord } from '../services/contactService.js';
 import { assertSafeExternalUrl } from '../utils/urlSecurity.js';
+import { assertAndConsumeMessageQuota } from '../services/quotaService.js';
 import {
   attachJobId,
   createOutboundMessage,
@@ -51,6 +52,8 @@ export class MessageController {
       if (!ensureUserWhatsAppPaired(ownerUserId, res)) {
         return;
       }
+
+      await assertAndConsumeMessageQuota(ownerUserId, 1);
 
       const jid = formatToWhatsAppJid(body.to);
 
@@ -152,6 +155,8 @@ export class MessageController {
         await assertSafeExternalUrl(body.mediaUrl);
       }
 
+      await assertAndConsumeMessageQuota(ownerUserId, 1);
+
       const filename = body.filename || uploadedFile?.originalname;
       const dbMessageId = await createOutboundMessage({
         userId: ownerUserId,
@@ -211,6 +216,8 @@ export class MessageController {
       if (!ensureUserWhatsAppPaired(ownerUserId, res)) {
         return;
       }
+
+      await assertAndConsumeMessageQuota(ownerUserId, 1);
 
       const jid = formatToWhatsAppJid(body.to);
 
@@ -352,6 +359,8 @@ export class MessageController {
         });
         return;
       }
+
+      await assertAndConsumeMessageQuota(ownerUserId, recipients.length, { isBroadcast: true });
 
       const scheduledMs = body.scheduledAt ? Date.parse(body.scheduledAt) : null;
       const queueDelayMs = scheduledMs ? Math.max(0, scheduledMs - Date.now()) : 0;
